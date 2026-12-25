@@ -1,10 +1,15 @@
-//! Các icon phụ (🌡 số liệu, ⚡ power, [Q] mở QKit) tạo từ cùng một tiến trình.
-use super::{Command, icon};
+//! Các icon phụ trên thanh trên (🌡 số liệu, ⚡ power, [Q] mở QKit, ...) tạo từ cùng một tiến trình.
+//! `Hub` giữ các icon đang hiện: tạo khi cần, tắt khi không còn lý do hiện, chỉ cập nhật khi đổi.
+use super::{Command, Page, icon};
 use futures_channel::mpsc::UnboundedSender;
-use ksni::{MenuItem, blocking::TrayMethods, menu::StandardItem};
-use std::{fs, path::PathBuf, thread, time::Duration};
+use ksni::{
+    MenuItem,
+    blocking::TrayMethods,
+    menu::{CheckmarkItem, StandardItem},
+};
+use std::collections::HashMap;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind {
     Thermal,
     Power,
@@ -18,19 +23,49 @@ impl Kind {
             Kind::Launcher => "launcher",
         }
     }
+    fn page(self) -> Page {
+        match self {
+            Kind::Thermal | Kind::Launcher => Page::Overview,
+            Kind::Power => Page::Perf,
+        }
+    }
+    fn icons(self, alert: bool) -> Vec<ksni::Icon> {
+        match self {
+            Kind::Thermal => icon::thermometer(alert),
+            Kind::Power => icon::bolt(),
+            Kind::Launcher => icon::launcher(),
+        }
+    }
+}
+
+/// Mục bấm được trong menu (menu chỉ là chữ — giới hạn dbusmenu).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Action {
+    pub label: String,
+    pub command: Command,
+    pub checked: Option<bool>,
+}
+
+/// Mọi thứ hiển thị của một icon; so sánh bằng `==` để khỏi cập nhật thừa.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct View {
+    pub visible: bool,
+    pub label: String,
+    pub guide: String,
+    pub info: Vec<String>,
+    pub actions: Vec<Action>,
+    pub alert: bool,
 }
 
 pub struct Badge {
     kind: Kind,
     icons: Vec<ksni::Icon>,
-    label: String,
-    guide: String,
-    info: Vec<String>,
+    view: View,
     sender: UnboundedSender<Command>,
 }
 impl Badge {
     fn show(&self) {
-        let _ = self.sender.unbounded_send(Command::Show);
+        let _ = self.sender.unbounded_send(Command::Page(self.kind.page()));
     }
 }
 impl ksni::Tray for Badge {
@@ -44,10 +79,10 @@ impl ksni::Tray for Badge {
         self.icons.clone()
     }
     fn x_ayatana_label(&self) -> String {
-        self.label.clone()
+        self.view.label.clone()
     }
     fn x_ayatana_label_guide(&self) -> String {
-        self.guide.clone()
+        self.view.guide.clone()
     }
     // Nhấp giữa (SecondaryActivate) và nhấp đúp (Activate) mở thẳng cửa sổ; nhấp trái luôn mở menu.
     fn activate(&mut self, _: i32, _: i32) {
@@ -66,7 +101,7 @@ impl ksni::Tray for Badge {
             .into(),
             MenuItem::Separator,
         ];
-        items.extend(self.info.iter().map(|l| {
+        items.extend(self.view.info.iter().map(|l| {
             StandardItem {
                 label: l.clone(),
                 enabled: false,
@@ -74,170 +109,80 @@ impl ksni::Tray for Badge {
             }
             .into()
         }));
+        if !self.view.actions.is_empty() {
+            items.push(MenuItem::Separator);
+        }
+        for a in &self.view.actions {
+            let command = a.command;
+            let activate = Box::new(move |t: &mut Self| {
+                let _ = t.sender.unbounded_send(command);
+            });
+            items.push(match a.checked {
+                Some(checked) => CheckmarkItem {
+                    label: a.label.clone(),
+                    checked,
+                    activate,
+                    ..Default::default()
+                }
+                .into(),
+                None => StandardItem {
+                    label: a.label.clone(),
+                    activate,
+                    ..Default::default()
+                }
+                .into(),
+            });
+        }
         items
     }
 }
 
-/// Số liệu đọc trực tiếp /proc, /sys; không spawn tiến trình.
-struct Sampler {
-    temp: Option<PathBuf>,
-    cpu: Option<(u64, u64)>,
+pub struct Hub {
+    sender: UnboundedSender<Command>,
+    handles: HashMap<Kind, ksni::blocking::Handle<Badge>>,
 }
-impl Sampler {
-    fn new() -> Self {
-        let zones: Vec<PathBuf> = fs::read_dir("/sys/class/thermal")
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("thermal_zone"))
-            })
-            .collect();
-        let pkg = zones
-            .iter()
-            .find(|z| fs::read_to_string(z.join("type")).is_ok_and(|t| t.trim() == "x86_pkg_temp"));
+impl Hub {
+    pub fn new(sender: UnboundedSender<Command>) -> Self {
         Self {
-            temp: pkg.or(zones.first()).map(|z| z.join("temp")),
-            cpu: None,
+            sender,
+            handles: HashMap::new(),
         }
     }
-    fn temp(&self) -> Option<u32> {
-        let milli: u32 = fs::read_to_string(self.temp.as_ref()?)
-            .ok()?
-            .trim()
-            .parse()
-            .ok()?;
-        Some(milli / 1000)
-    }
-    fn cpu(&mut self) -> Option<u32> {
-        let stat = fs::read_to_string("/proc/stat").ok()?;
-        let f: Vec<u64> = stat
-            .lines()
-            .next()?
-            .split_whitespace()
-            .skip(1)
-            .filter_map(|n| n.parse().ok())
-            .collect();
-        let total: u64 = f.iter().take(8).sum();
-        let idle = f.get(3)? + f.get(4).copied().unwrap_or(0);
-        let prev = self.cpu.replace((total, idle))?;
-        let (dt, di) = (total.saturating_sub(prev.0), idle.saturating_sub(prev.1));
-        (dt > 0).then(|| (100 * (dt - di) / dt) as u32)
-    }
-}
-
-fn spawn_one(
-    kind: Kind,
-    label: &str,
-    guide: &str,
-    info: Vec<String>,
-    sender: &UnboundedSender<Command>,
-) -> Option<ksni::blocking::Handle<Badge>> {
-    let icons = match kind {
-        Kind::Thermal => icon::thermometer(),
-        Kind::Power => icon::bolt(),
-        Kind::Launcher => icon::launcher(),
-    };
-    Badge {
-        kind,
-        icons,
-        label: label.into(),
-        guide: guide.into(),
-        info,
-        sender: sender.clone(),
-    }
-    .assume_sni_available(true)
-    .spawn()
-    .map_err(|e| eprintln!("qkit: không tạo được icon {kind:?}: {e}"))
-    .ok()
-}
-
-/// Tạo các icon đã bật; luồng nền cập nhật số liệu mỗi ~2s.
-pub fn spawn(
-    cfg: super::config::Icons,
-    sender: UnboundedSender<Command>,
-) -> Vec<ksni::blocking::Handle<Badge>> {
-    let thermal = cfg
-        .thermal
-        .then(|| {
-            spawn_one(
-                Kind::Thermal,
-                "",
-                "100° 100%",
-                vec!["Đang đo…".into()],
-                &sender,
-            )
-        })
-        .flatten();
-    let power = cfg
-        .power
-        .then(|| {
-            spawn_one(
-                Kind::Power,
-                "",
-                "",
-                vec!["Chế độ hiệu năng: sắp có".into()],
-                &sender,
-            )
-        })
-        .flatten();
-    let launcher = cfg
-        .launcher
-        .then(|| {
-            spawn_one(
-                Kind::Launcher,
-                "",
-                "",
-                vec!["Trợ giúp: chuột giữa mở thẳng".into()],
-                &sender,
-            )
-        })
-        .flatten();
-    if thermal.is_some() || launcher.is_some() {
-        let (t, l) = (thermal.clone(), launcher.clone());
-        thread::spawn(move || {
-            let mut sampler = Sampler::new();
-            let mut tick = 0u32;
-            loop {
-                let cpu = sampler.cpu();
-                let temp = sampler.temp();
-                if tick.is_multiple_of(10) {
-                    let helper = match qkit::helper_proto::helper_version() {
-                        Some(v) => format!("Helper: v{v} đang chạy"),
-                        None => "Helper: chưa cài (make install-helper)".into(),
-                    };
-                    if let Some(l) = &l {
-                        let h = helper.clone();
-                        l.update(|b| b.info = vec![h]);
-                    }
+    /// Đưa trạng thái mong muốn của các icon về thực tế.
+    pub fn sync(&mut self, wanted: impl IntoIterator<Item = (Kind, View)>) {
+        for (kind, view) in wanted {
+            if !view.visible {
+                if let Some(h) = self.handles.remove(&kind) {
+                    h.shutdown();
                 }
-                tick += 1;
-                if let Some(t) = &t {
-                    let label = match (temp, cpu) {
-                        (Some(c), Some(p)) => format!("{c}° {p}%"),
-                        (Some(c), None) => format!("{c}°"),
-                        (None, Some(p)) => format!("{p}%"),
-                        _ => String::new(),
-                    };
-                    let info = vec![
-                        format!(
-                            "Nhiệt CPU: {}",
-                            temp.map_or("?".into(), |c| format!("{c}°C"))
-                        ),
-                        format!("CPU: {}", cpu.map_or("?".into(), |p| format!("{p}%"))),
-                    ];
-                    t.update(|b| {
-                        if b.label != label || b.info != info {
-                            b.label = label;
-                            b.info = info;
-                        }
-                    });
-                }
-                thread::sleep(Duration::from_secs(2));
+                continue;
             }
-        });
+            if let Some(h) = self.handles.get(&kind) {
+                h.update(move |b| {
+                    if b.view != view {
+                        if b.view.alert != view.alert {
+                            b.icons = kind.icons(view.alert);
+                        }
+                        b.view = view;
+                    }
+                });
+            } else if let Ok(h) = (Badge {
+                kind,
+                icons: kind.icons(view.alert),
+                view,
+                sender: self.sender.clone(),
+            })
+            .assume_sni_available(true)
+            .spawn()
+            .map_err(|e| eprintln!("qkit: không tạo được icon {kind:?}: {e}"))
+            {
+                self.handles.insert(kind, h);
+            }
+        }
     }
-    [thermal, power, launcher].into_iter().flatten().collect()
+    pub fn shutdown(&mut self) {
+        for (_, h) in self.handles.drain() {
+            h.shutdown();
+        }
+    }
 }

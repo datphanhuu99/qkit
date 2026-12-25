@@ -6,7 +6,24 @@ mod tray;
 
 use gtk::{gio, glib, prelude::*};
 
+/// GDK khởi tạo EGL/Mesa (LLVM, driver GPU) ngay khi mở màn hình: ~75 MB RSS dù chỉ chạy ở thanh
+/// trên. QKit chỉ vẽ cairo, nên tắt đường GL (idle ~114 MB -> ~40 MB). Người dùng đặt biến nào thì giữ nguyên.
+fn lighten_graphics() {
+    for (key, value) in [
+        ("GSK_RENDERER", "cairo"),
+        ("__EGL_VENDOR_LIBRARY_FILENAMES", "/dev/null"),
+        ("LIBGL_DRIVERS_PATH", "/dev/null"),
+        ("LIBGL_DEBUG", "quiet"),
+    ] {
+        if std::env::var_os(key).is_none() {
+            // SAFETY: gọi đầu main, trước khi có luồng nào khác.
+            unsafe { std::env::set_var(key, value) };
+        }
+    }
+}
+
 fn main() -> glib::ExitCode {
+    lighten_graphics();
     let app = gtk::Application::builder()
         .application_id(settings::APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)

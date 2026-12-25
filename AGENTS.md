@@ -3,7 +3,8 @@
 Rust + GTK4, tray (ksni, feature `ayatana` để hiện chữ cạnh icon). Plan + bài học: `/mnt/workspace/datphan/managerProject/projects/qkit.md`.
 
 ## Bản đồ
-- `src/app/` cửa sổ GTK, `src/tray/` icon tray (`badge.rs` số liệu, `config.rs` `~/.config/qkit/tray.json`)
+- `src/app/` cửa sổ GTK (`fallback.rs` = cửa sổ sidebar, `pages/` mỗi trang, `monitor.rs` vòng đo, `theme.css` token dark), `src/tray/` icon tray (`badge.rs` Hub icon, `config.rs` `~/.config/qkit/tray.json`)
+- `src/sys.rs` đo /proc,/sys + cảnh báo nhiệt (lib, có test); `src/hw/` logic phần cứng của helper (`ec.rs`, `runner.rs` dry-run)
 - `src/bin/qkit-helper.rs` + `src/helper_proto.rs`: helper root, socket `/run/qkit/helper.sock`, lệnh whitelist, SO_PEERCRED
 - `scripts/install.py` cài app user; `make install-helper` / `make uninstall-helper` cài/gỡ helper (sudo)
 
@@ -19,3 +20,8 @@ scripts/dbuild.sh build --release --locked
 scripts/dbuild.sh test --locked
 scripts/dbuild.sh clippy --locked --all-targets -- -D warnings
 ```
+
+## Thử GUI + helper không cần root
+`qkit-helper --socket /tmp/qk.sock --config conf --dry-run --ec-file FILE256B` (conf: `allowed_uid=UID`), rồi chạy
+`QKIT_HELPER_SOCKET=/tmp/qk.sock XDG_CONFIG_HOME=/tmp/cfg DISPLAY=:1 target/release/qkit`. `pkill -f` trong lệnh bash tự giết shell: dùng `kill $(pgrep -x ...)`.
+`main.rs` tắt đường GL (GSK_RENDERER=cairo, EGL/Mesa trỏ /dev/null): RSS idle ~40 MB thay vì ~114 MB; tiến trình con (trình duyệt) phải bỏ các biến này.

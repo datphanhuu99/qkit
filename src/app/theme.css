@@ -1,0 +1,56 @@
+/* Token tối của standards/tokens.json (base.dark) + màu chủ đạo QKit (periwinkle).
+   GTK 4.6 chưa có var(), nên dùng @define-color; tên theo --md-sys-color-*. */
+@define-color md_sys_color_background #16191D;
+@define-color md_sys_color_surface #1E2227;
+@define-color md_sys_color_surface_variant #2A2F36;
+@define-color md_sys_color_outline #3A414A;
+@define-color md_sys_color_on_surface #E4E7EB;
+@define-color md_sys_color_on_surface_variant #A3ACB8;
+@define-color md_sys_color_primary #A8B8FF;
+@define-color md_sys_color_on_primary #151B35;
+@define-color md_sys_color_error #F2B8B5;
+@define-color md_sys_color_success #8FD3B0;
+@define-color md_sys_color_warning #E8C27A;
+
+window.qk-win { background-color: @md_sys_color_background; color: @md_sys_color_on_surface; }
+.qk-side { background-color: @md_sys_color_surface; padding: 12px 8px; border-right: 1px solid @md_sys_color_outline; }
+.qk-side .qk-brand { font-size: 20px; font-weight: 800; padding: 8px 12px 16px 12px; }
+.qk-side list, .qk-side row { background: transparent; }
+.qk-side row { border-radius: 8px; padding: 10px 12px; margin: 2px 0; min-height: 28px; color: @md_sys_color_on_surface_variant; }
+.qk-side row:hover { background-color: alpha(@md_sys_color_primary, 0.08); }
+.qk-side row:selected { background-color: alpha(@md_sys_color_primary, 0.18); color: @md_sys_color_primary; }
+.qk-side row:focus-visible { outline: 2px solid @md_sys_color_primary; outline-offset: -2px; }
+.qk-side button.flat { color: @md_sys_color_on_surface_variant; border-radius: 8px; padding: 8px 12px; background: transparent; box-shadow: none; }
+.qk-side button.flat:hover { background-color: alpha(@md_sys_color_primary, 0.08); }
+.qk-page { padding: 24px 28px; background-color: @md_sys_color_background; }
+.qk-page .qk-h1 { font-size: 22px; font-weight: 800; }
+.qk-banner { background-color: alpha(@md_sys_color_warning, 0.16); color: @md_sys_color_warning; border-radius: 8px; padding: 8px 12px; }
+.qk-dim { color: @md_sys_color_on_surface_variant; }
+.qk-card { background-color: @md_sys_color_surface; border: 1px solid @md_sys_color_outline; border-radius: 12px; padding: 16px; }
+.qk-card.selected { border-color: @md_sys_color_primary; background-color: alpha(@md_sys_color_primary, 0.10); }
+.qk-tile-title { font-size: 12px; color: @md_sys_color_on_surface_variant; font-weight: 700; letter-spacing: 0.4px; }
+.qk-tile-value { font-size: 26px; font-weight: 800; }
+.qk-tile-sub { font-size: 12px; color: @md_sys_color_on_surface_variant; }
+.qk-tile-value.warn { color: @md_sys_color_warning; }
+.qk-tile-value.bad { color: @md_sys_color_error; }
+.qk-ok { color: @md_sys_color_success; }
+.qk-bad { color: @md_sys_color_error; }
+.qk-win button { border-radius: 8px; padding: 8px 16px; min-height: 32px; background-image: none; background-color: @md_sys_color_surface_variant; color: @md_sys_color_on_surface; border: 1px solid @md_sys_color_outline; box-shadow: none; text-shadow: none; }
+.qk-win button:hover { background-color: mix(@md_sys_color_surface_variant, @md_sys_color_primary, 0.15); }
+.qk-win button:focus-visible { outline: 2px solid @md_sys_color_primary; outline-offset: 2px; }
+.qk-win button.suggested-action { background-color: @md_sys_color_primary; color: @md_sys_color_on_primary; border-color: @md_sys_color_primary; font-weight: 700; }
+.qk-win button.destructive-action { color: @md_sys_color_error; }
+.qk-win entry, .qk-win spinbutton, .qk-win spinbutton text { background-color: @md_sys_color_surface_variant; color: @md_sys_color_on_surface; border-radius: 8px; border-color: @md_sys_color_outline; min-height: 32px; }
+.qk-win switch { background-color: @md_sys_color_surface_variant; border: 1px solid @md_sys_color_outline; border-radius: 14px; }
+.qk-win switch:checked { background-color: @md_sys_color_primary; }
+.qk-win switch slider { background-color: @md_sys_color_on_surface; border-radius: 12px; }
+.qk-win scale trough { background-color: @md_sys_color_surface_variant; border-radius: 4px; min-height: 6px; }
+.qk-win scale highlight { background-color: @md_sys_color_primary; border-radius: 4px; }
+.qk-win scale slider { background-color: @md_sys_color_on_surface; border-radius: 12px; min-width: 18px; min-height: 18px; }
+.qk-win checkbutton check, .qk-win radiobutton radio { background-color: @md_sys_color_surface_variant; border: 1px solid @md_sys_color_outline; color: @md_sys_color_on_primary; }
+.qk-win checkbutton check:checked, .qk-win radiobutton radio:checked { background-color: @md_sys_color_primary; }
+.qk-win .card { background-color: @md_sys_color_surface; border: 1px solid @md_sys_color_outline; border-radius: 12px; }
+.qk-win .phase { color: @md_sys_color_primary; }
+.qk-win .caption { color: @md_sys_color_on_surface_variant; }
+.qk-win progressbar trough { background-color: @md_sys_color_surface_variant; }
+.qk-win progressbar progress { background-color: @md_sys_color_primary; }

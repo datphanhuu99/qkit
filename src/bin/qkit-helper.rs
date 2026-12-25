@@ -1,7 +1,10 @@
 //! qkit-helper: chạy root qua systemd, nhận lệnh whitelist qua Unix socket.
 //! Người gọi được kiểm bằng SO_PEERCRED: chỉ root hoặc uid ghi trong /etc/qkit/helper.conf
 //! (dòng `allowed_uid=1000`, do installer tạo).
-use qkit::helper_proto::{CONFIG, MAX_LINE, Request, Response, SOCKET, VERSION};
+use qkit::{
+    helper_proto::{CONFIG, MAX_LINE, Request, Response, SOCKET},
+    hw::{self, Ctx},
+};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -10,6 +13,7 @@ use std::{
         unix::{fs::PermissionsExt, net::UnixListener, net::UnixStream},
     },
     path::Path,
+    sync::Arc,
     time::Duration,
 };
 
@@ -45,27 +49,26 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     (rc == 0).then_some(cred.uid)
 }
 
-fn execute(request: Request) -> Response {
-    match request {
-        Request::Ping => Response::Ok("pong".into()),
-        Request::Version => Response::Ok(VERSION.into()),
-        // Khung sẵn: phần cứng được nối ở QK-8..11.
-        Request::PowerMode(_) | Request::Gpu(_) | Request::Hotspot(_) | Request::Ec(_) => {
-            Response::Error("chưa hỗ trợ".into())
-        }
-    }
+/// Tên người dùng từ uid (đọc /etc/passwd, không cần thư viện NSS).
+fn user_name(uid: u32) -> Option<String> {
+    fs::read_to_string("/etc/passwd").ok()?.lines().find_map(|l| {
+        let f: Vec<&str> = l.split(':').collect();
+        (f.get(2)?.parse::<u32>().ok()? == uid).then(|| f[0].to_string())
+    })
 }
 
-fn serve(stream: UnixStream, config: &str) {
+fn serve(stream: UnixStream, config: &str, ctx: &Ctx) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    let reply = if peer_uid(&stream).is_none_or(|uid| !allowed_uids(config).contains(&uid)) {
+    // Lệnh phần cứng (hotspot bật) có thể mất vài chục giây.
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    let uid = peer_uid(&stream);
+    let reply = if uid.is_none_or(|u| !allowed_uids(config).contains(&u)) {
         Response::Error("không được phép".into())
     } else {
         let mut line = String::new();
         match BufReader::new((&stream).take(MAX_LINE)).read_line(&mut line) {
             Ok(n) if n > 0 => match serde_json::from_str::<Request>(&line) {
-                Ok(r) => execute(r),
+                Ok(r) => hw::execute(ctx, r, uid.and_then(user_name).as_deref()),
                 Err(_) => Response::Error("lệnh không hợp lệ".into()),
             },
             _ => Response::Error("không đọc được lệnh".into()),
@@ -78,14 +81,17 @@ fn serve(stream: UnixStream, config: &str) {
 }
 
 fn main() -> std::io::Result<()> {
-    // Chỉ để thử nghiệm: qkit-helper [--socket PATH] [--config PATH]
+    // Cờ chỉ để thử nghiệm/cài đặt: --socket P --config P --dry-run --ec-file P
     let mut socket = SOCKET.to_string();
     let mut config = CONFIG.to_string();
+    let mut ctx = Ctx::default();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--socket" => socket = args.next().unwrap_or(socket),
             "--config" => config = args.next().unwrap_or(config),
+            "--ec-file" => ctx.ec_file = args.next().unwrap_or_default().into(),
+            "--dry-run" => ctx.dry_run = true,
             _ => {}
         }
     }
@@ -97,9 +103,10 @@ fn main() -> std::io::Result<()> {
     let listener = UnixListener::bind(path)?;
     // Quyền truy cập do SO_PEERCRED quyết định; socket mở để người dùng đã cài kết nối được.
     fs::set_permissions(path, fs::Permissions::from_mode(0o666))?;
+    let ctx = Arc::new(ctx);
     for stream in listener.incoming().flatten() {
-        let config = config.clone();
-        std::thread::spawn(move || serve(stream, &config));
+        let (config, ctx) = (config.clone(), ctx.clone());
+        std::thread::spawn(move || serve(stream, &config, &ctx));
     }
     Ok(())
 }

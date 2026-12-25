@@ -1,0 +1,199 @@
+//! Vòng đo: ~2s/lần khi cửa sổ đóng, 1s/lần khi mở. Đọc /proc,/sys trực tiếp, không spawn tiến trình mỗi tick.
+//! Cập nhật icon thanh trên, cảnh báo nhiệt và trang trong cửa sổ.
+use super::{Shared, Ui};
+use crate::tray::{
+    BadgeKind, BadgeView,
+    config::{Icons, thermal_text},
+};
+use gtk::{gio, glib, prelude::*};
+use qkit::{
+    helper_proto::{EcCommand, EcStatus, Request, command, query},
+    sys::{Edge, GpuMonitor},
+};
+use std::time::Duration;
+
+impl Ui {
+    pub(crate) fn window_open(&self) -> bool {
+        self.fallback_window().is_some_and(|w| w.is_visible())
+    }
+    pub(crate) fn gpu_latest(&self) -> Option<(u32, u32)> {
+        let g = self.gpu.as_ref()?;
+        g.latest.lock().ok().and_then(|v| *v)
+    }
+    pub(crate) fn set_prefs(&mut self, prefs: Icons) {
+        if prefs != self.prefs {
+            self.prefs = prefs;
+            prefs.save();
+            self.sync_hub();
+        }
+    }
+
+    fn thermal_view(&self) -> BadgeView {
+        let s = &self.sample;
+        let p = &self.prefs;
+        let mut info = vec![
+            format!(
+                "Nhiệt CPU: {}",
+                s.temp.map_or("?".into(), |c| format!("{c}°C"))
+            ),
+            format!("CPU: {}", s.cpu.map_or("?".into(), |c| format!("{c}%"))),
+        ];
+        if self.alert.active {
+            info.insert(0, format!("Nóng! Từ {}°C", p.alert_temp));
+        }
+        BadgeView {
+            visible: p.thermal,
+            label: thermal_text(p.thermal_label, s.temp, s.cpu),
+            guide: "100° 100%".into(),
+            info,
+            actions: vec![],
+            alert: self.alert.active,
+        }
+    }
+
+    pub(crate) fn sync_hub(&mut self) {
+        let p = self.prefs;
+        let helper = match &self.helper {
+            Some(v) => format!("Helper: v{v} đang chạy"),
+            None => "Helper: chưa cài (make install-helper)".into(),
+        };
+        let wanted = [
+            (BadgeKind::Thermal, self.thermal_view()),
+            (
+                BadgeKind::Power,
+                BadgeView {
+                    visible: p.power,
+                    info: vec!["Chế độ hiệu năng: sắp có".into()],
+                    ..BadgeView::default()
+                },
+            ),
+            (
+                BadgeKind::Launcher,
+                BadgeView {
+                    visible: p.launcher,
+                    info: vec![helper],
+                    ..BadgeView::default()
+                },
+            ),
+        ];
+        self.hub.sync(wanted);
+    }
+}
+
+fn raise_alert(ui: &Shared, temp: u32, boost: bool) {
+    let u = ui.borrow();
+    let n = gio::Notification::new("QKit: máy đang nóng");
+    n.set_body(Some(&format!(
+        "CPU {temp}°C.{}",
+        if boost {
+            " Đã thử bật Cooler Boost."
+        } else {
+            ""
+        }
+    )));
+    u.app.send_notification(Some("heat"), &n);
+}
+
+fn fetch_helper(ui: &Shared) {
+    let weak = std::rc::Rc::downgrade(ui);
+    glib::spawn_future_local(async move {
+        let v = gio::spawn_blocking(qkit::helper_proto::helper_version)
+            .await
+            .unwrap_or(None);
+        if let Some(ui) = weak.upgrade()
+            && let Ok(mut u) = ui.try_borrow_mut()
+        {
+            u.helper = v;
+        }
+    });
+}
+
+fn fetch_ec(ui: &Shared) {
+    let weak = std::rc::Rc::downgrade(ui);
+    glib::spawn_future_local(async move {
+        let r = gio::spawn_blocking(|| {
+            query::<EcStatus>(&Request::Sensors, Duration::from_millis(800))
+        })
+        .await
+        .unwrap_or_else(|_| Err("đọc EC lỗi".into()));
+        if let Some(ui) = weak.upgrade()
+            && let Ok(mut u) = ui.try_borrow_mut()
+        {
+            u.ec = Some(r);
+            u.ec_pending = false;
+        }
+    });
+}
+
+pub(crate) fn tick(ui: &Shared) {
+    let (delay, boost, temp_hot) = {
+        let mut u = ui.borrow_mut();
+        if let Some(old) = u.monitor_source.take() {
+            old.remove();
+        }
+        let s = u.sampler.sample();
+        u.history.push(&s);
+        u.sample = s;
+        u.ticks += 1;
+        if u.ticks % 15 == 1 {
+            fetch_helper(ui);
+        }
+        let open = u.window_open();
+        // GPU NVIDIA: một tiến trình sống lâu, chỉ khi cửa sổ mở.
+        if open && u.gpu.is_none() {
+            u.gpu = GpuMonitor::start();
+        } else if !open {
+            u.gpu = None;
+        }
+        let (t, limit, enabled) = (u.sample.temp, u.prefs.alert_temp, u.prefs.alert);
+        let edge = u.alert.update(t, limit, enabled);
+        let mut boost = None;
+        if edge == Edge::Raised && u.prefs.alert_boost {
+            boost = Some(true);
+            u.boosted = true;
+        } else if edge == Edge::Cleared && u.boosted {
+            boost = Some(false);
+            u.boosted = false;
+        }
+        let hot = (edge == Edge::Raised).then_some(u.sample.temp.unwrap_or(0));
+        if open && !u.ec_pending {
+            u.ec_pending = true;
+            drop(u);
+            fetch_ec(ui);
+            u = ui.borrow_mut();
+        }
+        if !open {
+            u.ec = None;
+        }
+        u.sync_hub();
+        if open && let Some(f) = &u.fallback {
+            let pages = f.pages();
+            for update in pages.iter() {
+                update(&u);
+            }
+        }
+        (if open { 1 } else { 2 }, boost, hot)
+    };
+    if let Some(t) = temp_hot {
+        raise_alert(ui, t, boost == Some(true));
+    }
+    if let Some(on) = boost {
+        glib::spawn_future_local(async move {
+            let _ = gio::spawn_blocking(move || {
+                command(
+                    &Request::Ec(EcCommand::CoolerBoost(on)),
+                    Duration::from_secs(3),
+                )
+            })
+            .await;
+        });
+    }
+    let weak = std::rc::Rc::downgrade(ui);
+    let source = glib::timeout_add_seconds_local_once(delay, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.borrow_mut().monitor_source = None;
+            tick(&ui);
+        }
+    });
+    ui.borrow_mut().monitor_source = Some(source);
+}

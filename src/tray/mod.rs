@@ -1,7 +1,7 @@
 mod badge;
 pub(crate) mod config;
 mod icon;
-pub use badge::{Badge, spawn as spawn_badges};
+pub use badge::{Hub, Kind as BadgeKind, View as BadgeView};
 
 use futures_channel::mpsc::UnboundedSender;
 use ksni::{
@@ -10,21 +10,74 @@ use ksni::{
 };
 use qkit::Settings;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DurationField {
     Focus,
     ShortBreak,
     LongBreak,
     Sessions,
 }
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flag {
     Overlay,
     Login,
 }
-#[derive(Debug, Clone, Copy)]
+/// Trang trong cửa sổ QKit (thứ tự = thứ tự thanh bên).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Overview,
+    Fan,
+    Battery,
+    Perf,
+    Hotspot,
+    Music,
+    Pomodoro,
+    Screenshot,
+    Settings,
+}
+impl Page {
+    pub const ALL: [Page; 9] = [
+        Page::Overview,
+        Page::Fan,
+        Page::Battery,
+        Page::Perf,
+        Page::Hotspot,
+        Page::Music,
+        Page::Pomodoro,
+        Page::Screenshot,
+        Page::Settings,
+    ];
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::Overview => "Tổng quan",
+            Page::Fan => "Quạt",
+            Page::Battery => "Pin",
+            Page::Perf => "Hiệu năng",
+            Page::Hotspot => "Hotspot",
+            Page::Music => "Nhạc",
+            Page::Pomodoro => "Pomodoro",
+            Page::Screenshot => "Chụp ảnh",
+            Page::Settings => "Cài đặt",
+        }
+    }
+    pub fn icon(self) -> &'static str {
+        match self {
+            Page::Overview => "utilities-system-monitor-symbolic",
+            Page::Fan => "weather-windy-symbolic",
+            Page::Battery => "battery-good-symbolic",
+            Page::Perf => "system-run-symbolic",
+            Page::Hotspot => "network-wireless-hotspot-symbolic",
+            Page::Music => "audio-x-generic-symbolic",
+            Page::Pomodoro => "alarm-symbolic",
+            Page::Screenshot => "camera-photo-symbolic",
+            Page::Settings => "emblem-system-symbolic",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Show,
+    Page(Page),
     Screenshot,
     Shortcut,
     Toggle,

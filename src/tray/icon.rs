@@ -39,7 +39,13 @@ fn spark(size: i32) -> ksni::Icon {
     }
 }
 
-fn glyph(draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
+const NORMAL: [u8; 3] = [0xee, 0xf1, 0xf7];
+const ALERT: [u8; 3] = [0xff, 0x5c, 0x5c];
+pub(super) fn tint(alert: bool) -> [u8; 3] {
+    if alert { ALERT } else { NORMAL }
+}
+
+fn glyph(rgb: [u8; 3], draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
     [16, 22, 24, 32]
         .map(|size| {
             let mut mask = cairo::ImageSurface::create(cairo::Format::A8, size, size).unwrap();
@@ -54,7 +60,7 @@ fn glyph(draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
                 .unwrap()
                 .chunks_exact(stride)
                 .flat_map(|row| &row[..size as usize])
-                .flat_map(|&alpha| [alpha, 0xee, 0xf1, 0xf7])
+                .flat_map(|&alpha| [alpha, rgb[0], rgb[1], rgb[2]])
                 .collect();
             ksni::Icon {
                 width: size,
@@ -65,8 +71,8 @@ fn glyph(draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
         .into()
 }
 
-pub(super) fn thermometer() -> Vec<ksni::Icon> {
-    glyph(|cr| {
+pub(super) fn thermometer(alert: bool) -> Vec<ksni::Icon> {
+    glyph(tint(alert), |cr| {
         cr.arc(8., 12.2, 3.2, 0., 2. * std::f64::consts::PI);
         cr.fill().unwrap();
         cr.set_line_width(3.);
@@ -78,7 +84,7 @@ pub(super) fn thermometer() -> Vec<ksni::Icon> {
 }
 
 pub(super) fn bolt() -> Vec<ksni::Icon> {
-    glyph(|cr| {
+    glyph(NORMAL, |cr| {
         cr.move_to(9.5, 1.5);
         cr.line_to(4., 9.2);
         cr.line_to(7.4, 9.2);
@@ -91,7 +97,7 @@ pub(super) fn bolt() -> Vec<ksni::Icon> {
 }
 
 pub(super) fn launcher() -> Vec<ksni::Icon> {
-    glyph(|cr| {
+    glyph(NORMAL, |cr| {
         cr.set_line_width(2.);
         cr.set_line_cap(cairo::LineCap::Round);
         cr.arc(8., 7.6, 5.6, 0., 2. * std::f64::consts::PI);

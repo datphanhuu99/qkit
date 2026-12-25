@@ -6,7 +6,10 @@ use crate::{
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gtk::{gio, glib, prelude::*};
-use qkit::Settings;
+use qkit::{
+    Settings,
+    sys::{Alert, History, Sample, Sampler},
+};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     rc::Rc,
@@ -16,6 +19,7 @@ fn load_style() {
     let provider = gtk::CssProvider::new();
     provider.load_from_data(concat!(
         include_str!("style.css"),
+        include_str!("theme.css"),
         include_str!("../pomodoro/style.css"),
         include_str!("../screenshot/style.css"),
     ));
@@ -49,7 +53,7 @@ pub(crate) fn build(app: &gtk::Application) {
         Err(e) => (Settings::default(), Some(e)),
     };
     let (sender, mut receiver) = mpsc::unbounded();
-    let badges = tray::spawn_badges(tray::config::Icons::load(), sender.clone());
+    let hub = tray::Hub::new(sender.clone());
     let (tray, tray_error) = match tray::spawn(sender) {
         Ok(t) => (Some(t), None),
         Err(e) => (
@@ -66,7 +70,19 @@ pub(crate) fn build(app: &gtk::Application) {
         timer: pomodoro::focus_timer(settings),
         capturing: false,
         tray,
-        badges,
+        hub,
+        prefs: tray::config::Icons::load(),
+        sampler: Sampler::new(),
+        history: History::default(),
+        sample: Sample::default(),
+        gpu: None,
+        ec: None,
+        ec_pending: false,
+        alert: Alert::default(),
+        boosted: false,
+        ticks: 0,
+        helper: None,
+        monitor_source: None,
         tray_view: None,
         reset_pending: false,
         menu_message: load_error.clone().unwrap_or_default(),
@@ -75,7 +91,13 @@ pub(crate) fn build(app: &gtk::Application) {
         settings_window: None,
     }));
     if let Some(error) = tray_error {
-        let fallback = Fallback::new(app, &ui, load_error.as_deref().unwrap_or(&error), true);
+        let fallback = Fallback::new(
+            app,
+            &ui,
+            load_error.as_deref().unwrap_or(&error),
+            true,
+            tray::Page::Pomodoro,
+        );
         fallback.window.present();
         ui.borrow_mut().fallback = Some(fallback);
     }
@@ -113,6 +135,7 @@ pub(crate) fn build(app: &gtk::Application) {
         }
     });
     refresh(&ui);
+    super::monitor_tick(&ui);
 
     // Keep the app alive even with no windows, no tray host, or a paused timer.
     let lifetime = Cell::new(Some((ui, app.hold())));
@@ -121,8 +144,9 @@ pub(crate) fn build(app: &gtk::Application) {
             let mut u = ui.borrow_mut();
             u.cancel_tick();
             u.close_overlays();
-            for b in u.badges.drain(..) {
-                b.shutdown();
+            u.hub.shutdown();
+            if let Some(source) = u.monitor_source.take() {
+                source.remove();
             }
             if let Some(t) = u.tray.take() {
                 t.shutdown();

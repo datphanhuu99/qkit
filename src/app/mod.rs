@@ -1,4 +1,6 @@
 mod fallback;
+mod monitor;
+mod pages;
 mod startup;
 pub(crate) mod widgets;
 
@@ -7,12 +9,17 @@ use fallback::Fallback;
 use gtk::{gio, glib, prelude::*};
 use qkit::{Phase, Settings, State, Timer};
 pub(crate) use startup::build;
+pub(crate) use monitor::tick as monitor_tick;
 use std::{
     cell::RefCell,
     rc::Rc,
     time::{Duration, Instant},
 };
-use tray::Command;
+use tray::{Command, Page};
+use qkit::{
+    helper_proto::EcStatus,
+    sys::{Alert, GpuMonitor, History, Sample, Sampler},
+};
 
 pub(crate) type Shared = Rc<RefCell<Ui>>;
 pub(crate) struct Ui {
@@ -21,7 +28,19 @@ pub(crate) struct Ui {
     tick_source: Option<glib::SourceId>,
     pub(crate) timer: Timer,
     tray: Option<ksni::blocking::Handle<tray::Tray>>,
-    badges: Vec<ksni::blocking::Handle<tray::Badge>>,
+    hub: tray::Hub,
+    pub(crate) prefs: tray::config::Icons,
+    sampler: Sampler,
+    pub(crate) history: History,
+    pub(crate) sample: Sample,
+    gpu: Option<GpuMonitor>,
+    pub(crate) ec: Option<Result<EcStatus, String>>,
+    ec_pending: bool,
+    alert: Alert,
+    boosted: bool,
+    ticks: u32,
+    helper: Option<String>,
+    monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
     menu_message: String,
@@ -46,7 +65,7 @@ impl Ui {
 
     pub(crate) fn set_status(&self, message: &str) {
         if let Some(fallback) = &self.fallback {
-            fallback.status.set_label(message);
+            fallback.set_message(message);
         }
     }
 
@@ -163,6 +182,13 @@ pub(crate) fn refresh(ui: &Shared) {
 }
 
 pub(crate) fn dispatch(ui: &Shared, command: Command) {
+    if matches!(command, Command::Show | Command::Page(_)) {
+        // Làm mới số liệu ngay khi mở, khỏi chờ nhịp đo kế tiếp.
+        glib::idle_add_local_once({
+            let ui = ui.clone();
+            move || monitor_tick(&ui)
+        });
+    }
     if matches!(command, Command::Reset) && ui.borrow().fallback.is_some() {
         pomodoro::reset_dialog(ui);
         return;
@@ -172,9 +198,16 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
         let now = Instant::now();
         let before = u.timer.phase;
         let done = match command {
-            Command::Show => {
+            Command::Show | Command::Page(_) => {
+                let page = if let Command::Page(p) = command {
+                    p
+                } else {
+                    Page::Overview
+                };
                 if u.fallback.is_none() {
-                    u.fallback = Some(Fallback::new(&u.app, ui, "", false));
+                    u.fallback = Some(Fallback::new(&u.app, ui, "", false, page));
+                } else if let Some(f) = &u.fallback {
+                    f.select(page);
                 }
                 u.present_fallback();
                 None
@@ -217,8 +250,9 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                     u.fallback = Some(Fallback::new(
                         &u.app,
                         ui,
-                        "The system tray disconnected. Keep this window open to control your timer.",
+                        "Thanh trên mất kết nối. Giữ cửa sổ này mở để điều khiển.",
                         true,
+                        Page::Pomodoro,
                     ));
                 }
                 u.present_fallback();

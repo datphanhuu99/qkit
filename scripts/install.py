@@ -30,7 +30,9 @@ icon.parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(ROOT / f'data/{APP_ID}.svg', icon)
 launcher = data_dir / f'applications/{APP_ID}.desktop'
 launcher.parent.mkdir(parents=True, exist_ok=True)
-escaped = str(executable).replace('\\', '\\\\\\\\').replace('"', '\\\\"').replace('`', '\\\\`').replace('$', '\\\\$').replace('%', '%%')
+escaped = str(executable)
+for old, new in (('\\', '\\\\\\\\'), ('"', '\\\\"'), ('`', '\\\\`'), ('$', '\\\\$'), ('%', '%%')):
+    escaped = escaped.replace(old, new)
 desktop_entry = (ROOT / f'data/{APP_ID}.desktop').read_text(encoding='utf-8')
 launcher.write_text(
     desktop_entry.replace('Exec=/usr/bin/qkit', f'Exec="{escaped}"'),
@@ -41,5 +43,6 @@ for command in [
     ['update-desktop-database', str(launcher.parent)],
     ['gtk-update-icon-cache', '-f', '-t', str(data_dir / 'icons/hicolor')],
 ]:
-    if shutil.which(command[0]): subprocess.run(command, check=True)
+    if shutil.which(command[0]):
+        subprocess.run(command, check=True)
 print(f'Installed {executable}\nLauncher: {launcher}')

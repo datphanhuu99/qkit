@@ -8,7 +8,11 @@ Cài: /usr/libexec/qkit/qkit-helper, /etc/qkit/helper.conf (uid được phép g
 /etc/systemd/system/qkit-helper.service. Không cần polkit: quyền do SO_PEERCRED + uid trong helper.conf.
 Gỡ: dừng + tắt service, bỏ 3 file trên (systemd tự dọn /run/qkit khi service dừng).
 """
-import argparse, os, shutil, subprocess, sys
+import argparse
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

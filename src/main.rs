@@ -31,7 +31,7 @@ fn main() -> glib::ExitCode {
     app.connect_command_line(|app, command| {
         if command.options_dict().contains("screenshot") {
             app.activate_action("screenshot", None);
-        } else {
+        } else if !command.options_dict().contains("background") {
             app.activate();
         }
         glib::ExitCode::SUCCESS

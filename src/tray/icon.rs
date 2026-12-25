@@ -39,6 +39,69 @@ fn spark(size: i32) -> ksni::Icon {
     }
 }
 
+fn glyph(draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
+    [16, 22, 24, 32]
+        .map(|size| {
+            let mut mask = cairo::ImageSurface::create(cairo::Format::A8, size, size).unwrap();
+            {
+                let cr = cairo::Context::new(&mask).unwrap();
+                cr.scale(f64::from(size) / 16., f64::from(size) / 16.);
+                draw(&cr);
+            }
+            let stride = mask.stride() as usize;
+            let data = mask
+                .data()
+                .unwrap()
+                .chunks_exact(stride)
+                .flat_map(|row| &row[..size as usize])
+                .flat_map(|&alpha| [alpha, 0xee, 0xf1, 0xf7])
+                .collect();
+            ksni::Icon {
+                width: size,
+                height: size,
+                data,
+            }
+        })
+        .into()
+}
+
+pub(super) fn thermometer() -> Vec<ksni::Icon> {
+    glyph(|cr| {
+        cr.arc(8., 12.2, 3.2, 0., 2. * std::f64::consts::PI);
+        cr.fill().unwrap();
+        cr.set_line_width(3.);
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.move_to(8., 3.2);
+        cr.line_to(8., 11.);
+        cr.stroke().unwrap();
+    })
+}
+
+pub(super) fn bolt() -> Vec<ksni::Icon> {
+    glyph(|cr| {
+        cr.move_to(9.5, 1.5);
+        cr.line_to(4., 9.2);
+        cr.line_to(7.4, 9.2);
+        cr.line_to(6.3, 14.5);
+        cr.line_to(12., 6.6);
+        cr.line_to(8.6, 6.6);
+        cr.close_path();
+        cr.fill().unwrap();
+    })
+}
+
+pub(super) fn launcher() -> Vec<ksni::Icon> {
+    glyph(|cr| {
+        cr.set_line_width(2.);
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.arc(8., 7.6, 5.6, 0., 2. * std::f64::consts::PI);
+        cr.stroke().unwrap();
+        cr.move_to(8.6, 8.6);
+        cr.line_to(14., 14.);
+        cr.stroke().unwrap();
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

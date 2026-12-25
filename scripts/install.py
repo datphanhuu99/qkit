@@ -11,7 +11,9 @@ APP_ID = 'io.github.qkit.QKit'
 home = Path.home()
 bin_dir = home / '.local/bin'
 data_dir = Path(os.environ.get('XDG_DATA_HOME', home / '.local/share'))
-subprocess.run(['cargo', 'build', '--release', '--locked', '-j', '2'], cwd=ROOT, check=True)
+# cargo máy cũ (<1.85) không build được edition 2024: dùng container (scripts/dbuild.sh).
+if subprocess.run(['cargo', 'build', '--release', '--locked', '-j', '2'], cwd=ROOT).returncode:
+    subprocess.run([str(ROOT / 'scripts/dbuild.sh')], cwd=ROOT, check=True)
 bin_dir.mkdir(parents=True, exist_ok=True)
 # Atomic replacement permits reinstalling while an older binary is running.
 with tempfile.NamedTemporaryFile(dir=bin_dir, delete=False, prefix='.qkit-') as f:

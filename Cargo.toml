@@ -15,13 +15,14 @@ depends = "$auto, libgcc-s1 (>= 4.2)"
 extended-description = "QKit brings everyday desktop tools together in your Linux system tray."
 assets = [
     ["target/release/qkit", "usr/bin/", "755"],
+    ["target/release/qkit-helper", "usr/libexec/qkit/", "755"],
     ["data/io.github.qkit.QKit.desktop", "usr/share/applications/", "644"],
     ["data/io.github.qkit.QKit.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
 ]
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_6"] }
-ksni = { version = "0.3.8", features = ["blocking"] }
+ksni = { version = "0.3.8", features = ["blocking", "ayatana"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dirs = "6"

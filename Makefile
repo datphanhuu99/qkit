@@ -1,4 +1,4 @@
-.PHONY: build install clean ensure-cargo-deb
+.PHONY: build install clean ensure-cargo-deb install-helper uninstall-helper
 
 CARGO_DEB_VERSION := 3.8.0
 
@@ -28,3 +28,10 @@ ensure-cargo-deb:
 		printf 'Installing cargo-deb %s...\n' '$(CARGO_DEB_VERSION)'; \
 		cargo install cargo-deb --locked --version '=$(CARGO_DEB_VERSION)'; \
 	fi
+
+# Helper root: build bằng scripts/dbuild.sh trước; cài hoặc gỡ một lần bằng sudo.
+install-helper:
+	$(SUDO) python3 scripts/install-helper.py install --uid $$(id -u)
+
+uninstall-helper:
+	$(SUDO) python3 scripts/install-helper.py uninstall

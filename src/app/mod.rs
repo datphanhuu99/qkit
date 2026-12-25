@@ -21,6 +21,7 @@ pub(crate) struct Ui {
     tick_source: Option<glib::SourceId>,
     pub(crate) timer: Timer,
     tray: Option<ksni::blocking::Handle<tray::Tray>>,
+    badges: Vec<ksni::blocking::Handle<tray::Badge>>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
     menu_message: String,
@@ -62,14 +63,15 @@ impl Ui {
             State::Running => "Running",
             State::Paused => "Paused",
         };
-        if let Some(fallback) = &self.fallback {
-            if fallback.window.is_visible() {
-                fallback.panel.refresh(&self.timer, now, &display, state);
-                fallback
-                    .window
-                    .set_title(Some(&format!("{display} — QKit")));
-            }
-        } else if let Some(tray) = &self.tray {
+        if let Some(fallback) = &self.fallback
+            && fallback.window.is_visible()
+        {
+            fallback.panel.refresh(&self.timer, now, &display, state);
+            fallback
+                .window
+                .set_title(Some(&format!("{display} — QKit")));
+        }
+        if let Some(tray) = &self.tray {
             let view = tray::View {
                 title: format!("{} · {display} · {state}", self.timer.phase.label()),
                 primary: self.timer.primary_label().into(),
@@ -171,6 +173,9 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
         let before = u.timer.phase;
         let done = match command {
             Command::Show => {
+                if u.fallback.is_none() {
+                    u.fallback = Some(Fallback::new(&u.app, ui, "", false));
+                }
                 u.present_fallback();
                 None
             }
@@ -213,6 +218,7 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                         &u.app,
                         ui,
                         "The system tray disconnected. Keep this window open to control your timer.",
+                        true,
                     ));
                 }
                 u.present_fallback();

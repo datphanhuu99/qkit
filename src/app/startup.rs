@@ -49,6 +49,7 @@ pub(crate) fn build(app: &gtk::Application) {
         Err(e) => (Settings::default(), Some(e)),
     };
     let (sender, mut receiver) = mpsc::unbounded();
+    let badges = tray::spawn_badges(tray::config::Icons::load(), sender.clone());
     let (tray, tray_error) = match tray::spawn(sender) {
         Ok(t) => (Some(t), None),
         Err(e) => (
@@ -65,6 +66,7 @@ pub(crate) fn build(app: &gtk::Application) {
         timer: pomodoro::focus_timer(settings),
         capturing: false,
         tray,
+        badges,
         tray_view: None,
         reset_pending: false,
         menu_message: load_error.clone().unwrap_or_default(),
@@ -73,7 +75,7 @@ pub(crate) fn build(app: &gtk::Application) {
         settings_window: None,
     }));
     if let Some(error) = tray_error {
-        let fallback = Fallback::new(app, &ui, load_error.as_deref().unwrap_or(&error));
+        let fallback = Fallback::new(app, &ui, load_error.as_deref().unwrap_or(&error), true);
         fallback.window.present();
         ui.borrow_mut().fallback = Some(fallback);
     }
@@ -96,7 +98,7 @@ pub(crate) fn build(app: &gtk::Application) {
     let weak = Rc::downgrade(&ui);
     app.connect_activate(move |_| {
         if let Some(ui) = weak.upgrade() {
-            ui.borrow().present_fallback();
+            dispatch(&ui, Command::Show);
         }
     });
 
@@ -119,6 +121,9 @@ pub(crate) fn build(app: &gtk::Application) {
             let mut u = ui.borrow_mut();
             u.cancel_tick();
             u.close_overlays();
+            for b in u.badges.drain(..) {
+                b.shutdown();
+            }
             if let Some(t) = u.tray.take() {
                 t.shutdown();
             }

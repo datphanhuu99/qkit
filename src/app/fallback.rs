@@ -13,7 +13,7 @@ pub(super) struct Fallback {
 }
 
 impl Fallback {
-    pub fn new(app: &gtk::Application, ui: &Shared, message: &str) -> Self {
+    pub fn new(app: &gtk::Application, ui: &Shared, message: &str, quit_on_close: bool) -> Self {
         let window = gtk::ApplicationWindow::builder()
             .application(app)
             .title("QKit")
@@ -74,7 +74,12 @@ impl Fallback {
         let weak = Rc::downgrade(ui);
         window.connect_close_request(move |_| {
             if let Some(ui) = weak.upgrade() {
-                ui.borrow().app.quit();
+                if quit_on_close {
+                    ui.borrow().app.quit();
+                } else if let Ok(mut u) = ui.try_borrow_mut() {
+                    // Cửa sổ mở từ icon: đóng là bỏ, tiến trình vẫn chạy ở thanh trên.
+                    u.fallback = None;
+                }
             }
             glib::Propagation::Proceed
         });

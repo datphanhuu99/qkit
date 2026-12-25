@@ -1,4 +1,7 @@
+mod badge;
+pub(crate) mod config;
 mod icon;
+pub use badge::{Badge, spawn as spawn_badges};
 
 use futures_channel::mpsc::UnboundedSender;
 use ksni::{

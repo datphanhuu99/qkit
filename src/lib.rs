@@ -3,3 +3,4 @@
 mod timer;
 
 pub use timer::{Phase, Settings, State, Timer};
+pub mod helper_proto;

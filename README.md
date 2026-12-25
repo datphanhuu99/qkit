@@ -72,3 +72,8 @@ shortcut to GNOME Settings.
 ## Development
 
 Run locally with `cargo run` and run the tests with `cargo test --locked`.
+
+## Helper root và nhiều icon (QK-7)
+- Build trong container (cargo máy cũ): `docker build -t qkit-builder -f scripts/Dockerfile.builder scripts` một lần, rồi `scripts/dbuild.sh` (mặc định build release; thêm `test --locked`, `clippy --locked -- -D warnings`).
+- Helper root, cài một lần: `make install-helper` (hoặc `sudo python3 scripts/install-helper.py install`); gỡ: `make uninstall-helper`. Socket `/run/qkit/helper.sock`, chỉ uid trong `/etc/qkit/helper.conf` (SO_PEERCRED), chỉ nhận enum lệnh trong `src/helper_proto.rs`.
+- Icon trên thanh trên: `~/.config/qkit/tray.json` (`thermal`, `power`, `launcher` = true/false), khởi động lại QKit. Chữ cạnh icon dùng `XAyatanaLabel` (ksni feature `ayatana`).

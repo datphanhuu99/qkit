@@ -2,7 +2,7 @@
 use super::{PageUi, scrolled};
 use crate::{
     app::{
-        Shared, dispatch,
+        Shared, Ui, dispatch,
         widgets::{column, label, page_shell},
     },
     pomodoro, settings,
@@ -11,8 +11,11 @@ use crate::{
         config::{Icons, ThermalLabel},
     },
 };
-use gtk::prelude::*;
+use gtk::{glib, prelude::*};
 use std::rc::Rc;
+
+/// Đặt lại giá trị điều khiển theo trạng thái `Ui` (chạy ở lần `update` đầu).
+type Syncer = Box<dyn Fn(&Ui)>;
 
 fn button(text: &str, ui: &Shared, command: Command) -> gtk::Button {
     let b = gtk::Button::with_label(text);
@@ -101,21 +104,23 @@ fn labelled(text: &str, w: &impl IsA<gtk::Widget>) -> gtk::Box {
 
 pub(super) fn settings(ui: &Shared) -> PageUi {
     let page = page_shell("Cài đặt", "Icon trên thanh trên, cảnh báo nhiệt.");
-    let prefs = ui.try_borrow().map(|u| u.prefs).unwrap_or_default();
-
     let icons = section("ICON TRÊN THANH TRÊN");
     type Setter = fn(&mut Icons, bool);
-    let items: [(&str, bool, Setter); 6] = [
-        ("Nhiệt độ / CPU", prefs.thermal, |p, v| p.thermal = v),
-        ("Chế độ hiệu năng", prefs.power, |p, v| p.power = v),
-        ("Quạt", prefs.fan, |p, v| p.fan = v),
-        ("Hotspot (khi bật)", prefs.hotspot, |p, v| p.hotspot = v),
-        ("Nhạc (khi phát)", prefs.music, |p, v| p.music = v),
-        ("Mở QKit [Q]", prefs.launcher, |p, v| p.launcher = v),
+    type Getter = fn(&Icons) -> bool;
+    // Giá trị ban đầu được nạp ở lần `update` đầu (lúc build `Ui` đang bị mượn nên chưa đọc được).
+    let mut sync: Vec<Syncer> = vec![];
+    let items: [(&str, Getter, Setter); 6] = [
+        ("Nhiệt độ / CPU", |p| p.thermal, |p, v| p.thermal = v),
+        ("Chế độ hiệu năng", |p| p.power, |p, v| p.power = v),
+        ("Quạt", |p| p.fan, |p, v| p.fan = v),
+        ("Hotspot (khi bật)", |p| p.hotspot, |p, v| p.hotspot = v),
+        ("Nhạc (khi phát)", |p| p.music, |p, v| p.music = v),
+        ("Mở QKit [Q]", |p| p.launcher, |p, v| p.launcher = v),
     ];
-    for (text, on, set) in items {
+    for (text, get, set) in items {
         let c = gtk::CheckButton::with_label(text);
-        c.set_active(on);
+        let cc = c.clone();
+        sync.push(Box::new(move |u| cc.set_active(get(&u.prefs))));
         let weak = Rc::downgrade(ui);
         c.connect_toggled(move |c| {
             if let Some(ui) = weak.upgrade()
@@ -134,12 +139,15 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
         "Chỉ CPU (2%)",
         "Không chữ",
     ]);
-    labels.set_selected(match prefs.thermal_label {
-        ThermalLabel::Both => 0,
-        ThermalLabel::Temp => 1,
-        ThermalLabel::Cpu => 2,
-        ThermalLabel::None => 3,
-    });
+    let l2 = labels.clone();
+    sync.push(Box::new(move |u| {
+        l2.set_selected(match u.prefs.thermal_label {
+            ThermalLabel::Both => 0,
+            ThermalLabel::Temp => 1,
+            ThermalLabel::Cpu => 2,
+            ThermalLabel::None => 3,
+        });
+    }));
     let weak = Rc::downgrade(ui);
     labels.connect_selected_notify(move |d| {
         if let Some(ui) = weak.upgrade()
@@ -158,10 +166,9 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
     icons.append(&labelled("Chữ cạnh icon nhiệt", &labels));
 
     let alert = section("CẢNH BÁO NHIỆT");
-    let sw = gtk::Switch::builder()
-        .active(prefs.alert)
-        .valign(gtk::Align::Center)
-        .build();
+    let sw = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    let s2 = sw.clone();
+    sync.push(Box::new(move |u| s2.set_active(u.prefs.alert)));
     let weak = Rc::downgrade(ui);
     sw.connect_active_notify(move |s| {
         if let Some(ui) = weak.upgrade()
@@ -174,7 +181,8 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
     });
     alert.append(&labelled("Bật cảnh báo", &sw));
     let spin = gtk::SpinButton::with_range(60., 105., 1.);
-    spin.set_value(f64::from(prefs.alert_temp));
+    let sp2 = spin.clone();
+    sync.push(Box::new(move |u| sp2.set_value(f64::from(u.prefs.alert_temp))));
     let weak = Rc::downgrade(ui);
     spin.connect_value_changed(move |s| {
         if let Some(ui) = weak.upgrade()
@@ -187,7 +195,8 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
     });
     alert.append(&labelled("Cảnh báo khi CPU từ (°C)", &spin));
     let boost = gtk::CheckButton::with_label("Tự bật Cooler Boost khi nóng (cần helper)");
-    boost.set_active(prefs.alert_boost);
+    let b2 = boost.clone();
+    sync.push(Box::new(move |u| b2.set_active(u.prefs.alert_boost)));
     let weak = Rc::downgrade(ui);
     boost.connect_toggled(move |c| {
         if let Some(ui) = weak.upgrade()
@@ -205,10 +214,118 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
     body.set_width_request(460);
     body.append(&icons);
     body.append(&alert);
+    body.append(&shortcuts_section(ui, &mut sync));
     page.append(&body);
+    let first = std::cell::Cell::new(true);
     PageUi {
         root: scrolled(&page),
-        update: None,
+        update: Some(Box::new(move |u: &Ui| {
+            if first.replace(false) {
+                for f in &sync {
+                    f(u);
+                }
+            }
+        })),
         panel: None,
     }
+}
+
+/// Cửa sổ nhỏ chờ người dùng bấm tổ hợp phím; trả về chuỗi gtk (vd "<Super>q") qua `done`.
+fn capture_key(parent: &gtk::Window, title: &str, done: impl Fn(String) + 'static) {
+    let w = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title("Gán phím tắt")
+        .resizable(false)
+        .build();
+    w.add_css_class("qk-win");
+    let body = column(10);
+    body.set_margin_start(24);
+    body.set_margin_end(24);
+    body.set_margin_top(20);
+    body.set_margin_bottom(20);
+    body.append(&label(title, "qk-tile-value"));
+    body.append(&label("Bấm tổ hợp phím mới (có Super, Ctrl hoặc Alt). Esc để huỷ.", "qk-dim"));
+    w.set_child(Some(&body));
+    let key = gtk::EventControllerKey::new();
+    let wc = w.clone();
+    key.connect_key_pressed(move |_, keyval, _, state| {
+        use gtk::gdk::{Key, ModifierType as M};
+        if keyval == Key::Escape {
+            wc.close();
+            return glib::Propagation::Stop;
+        }
+        let mods = state & gtk::accelerator_get_default_mod_mask();
+        let modifier_only = matches!(
+            keyval,
+            Key::Super_L | Key::Super_R | Key::Control_L | Key::Control_R | Key::Alt_L | Key::Alt_R | Key::Shift_L | Key::Shift_R | Key::Meta_L | Key::Meta_R
+        );
+        if !modifier_only && mods.intersects(M::SUPER_MASK | M::CONTROL_MASK | M::ALT_MASK) {
+            done(gtk::accelerator_name(keyval, mods).to_string());
+            wc.close();
+        }
+        glib::Propagation::Stop
+    });
+    w.add_controller(key);
+    w.present();
+}
+
+fn shortcuts_section(ui: &Shared, sync: &mut Vec<Syncer>) -> gtk::Box {
+    use crate::app::shortcuts::{self, ACTIONS};
+    let card = section("PHÍM TẮT TOÀN CỤC");
+    card.append(&label(
+        "Đăng ký qua GNOME (không giữ hook bàn phím). Phím mới được kiểm trùng với phím hệ thống.",
+        "qk-dim",
+    ));
+    if let Some(l) = card.last_child() {
+        l.set_halign(gtk::Align::Start);
+        if let Some(l) = l.downcast_ref::<gtk::Label>() {
+            l.set_wrap(true);
+        }
+    }
+    let msg = label("", "qk-bad");
+    msg.set_halign(gtk::Align::Start);
+    msg.set_wrap(true);
+    for (action, text, _) in ACTIONS {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let name = gtk::Label::new(Some(text));
+        name.set_hexpand(true);
+        name.set_halign(gtk::Align::Start);
+        let keys = label("…", "qk-dim");
+        let k2 = keys.clone();
+        sync.push(Box::new(move |u| k2.set_label(&shortcuts::pretty(u.shortcuts.binding(action)))));
+        let set = gtk::Button::with_label("Gán…");
+        let clear = gtk::Button::with_label("Xoá");
+        for w in [name.upcast_ref::<gtk::Widget>(), keys.upcast_ref(), set.upcast_ref(), clear.upcast_ref()] {
+            row.append(w);
+        }
+        card.append(&row);
+        let apply = {
+            let (weak, keys, msg) = (Rc::downgrade(ui), keys.clone(), msg.clone());
+            Rc::new(move |binding: String| {
+                let Some(ui) = weak.upgrade() else { return };
+                let r = {
+                    let Ok(mut u) = ui.try_borrow_mut() else { return };
+                    shortcuts::assign(&mut u.shortcuts, action, &binding)
+                };
+                match r {
+                    Ok(()) => {
+                        keys.set_label(&shortcuts::pretty(&binding));
+                        msg.set_label("");
+                    }
+                    Err(e) => msg.set_label(&e),
+                }
+            })
+        };
+        let a = apply.clone();
+        clear.connect_clicked(move |_| a(String::new()));
+        set.connect_clicked(move |b| {
+            if let Some(parent) = b.root().and_downcast::<gtk::Window>() {
+                let a = apply.clone();
+                capture_key(&parent, text, move |accel| a(accel));
+            }
+        });
+    }
+    card.append(&msg);
+    card
 }

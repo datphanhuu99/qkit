@@ -88,6 +88,7 @@ pub(crate) fn build(app: &gtk::Application) {
         hotspots: qkit::hotspot_store::Store::load(),
         hotspot_busy: false,
         music: super::music::Music::load(),
+        shortcuts: super::shortcuts::Shortcuts::load(),
         monitor_source: None,
         tray_view: None,
         reset_pending: false,
@@ -107,6 +108,33 @@ pub(crate) fn build(app: &gtk::Application) {
         );
         fallback.window.present();
         ui.borrow_mut().fallback = Some(fallback);
+    }
+    // Lần đầu: tự gán phím không trùng; từ sau chỉ làm mới mục gsettings của QKit (đường dẫn exe có thể đổi).
+    {
+        let mut u = ui.borrow_mut();
+        if !u.shortcuts.initialized {
+            super::shortcuts::auto_assign(&mut u.shortcuts);
+            u.shortcuts.save();
+        }
+        if let Err(e) = super::shortcuts::apply(&u.shortcuts) {
+            eprintln!("qkit: {e}");
+        }
+    }
+    // `qkit --action <tên>` (từ phím tắt GNOME) kích hoạt các action này trong tiến trình đang chạy.
+    for (name, command) in [
+        ("open", Command::Page(tray::Page::Overview)),
+        ("power-cycle", Command::PowerCycle),
+        ("music-toggle", Command::MusicToggle),
+        ("hotspot-toggle", Command::HotspotToggle),
+    ] {
+        let action = gio::SimpleAction::new(&format!("act-{name}"), None);
+        let weak = Rc::downgrade(&ui);
+        action.connect_activate(move |_, _| {
+            if let Some(ui) = weak.upgrade() {
+                dispatch(&ui, command);
+            }
+        });
+        app.add_action(&action);
     }
     let capture = gio::SimpleAction::new("screenshot", None);
     let weak = Rc::downgrade(&ui);

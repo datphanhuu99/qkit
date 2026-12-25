@@ -4,6 +4,7 @@ mod monitor;
 mod mpris;
 mod music;
 mod pages;
+pub(crate) mod shortcuts;
 mod startup;
 pub(crate) mod widgets;
 
@@ -50,6 +51,7 @@ pub(crate) struct Ui {
     pub(crate) hotspots: qkit::hotspot_store::Store,
     pub(crate) hotspot_busy: bool,
     pub(crate) music: music::Music,
+    pub(crate) shortcuts: shortcuts::Shortcuts,
     monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
@@ -191,7 +193,33 @@ pub(crate) fn refresh(ui: &Shared) {
     pomodoro::sync_overlays(ui);
 }
 
+/// Phím tắt/menu "đổi tiếp" và "bật/tắt" tuỳ trạng thái hiện tại: quy về lệnh cụ thể.
+fn resolve(ui: &Shared, command: Command) -> Command {
+    let u = ui.borrow();
+    match command {
+        Command::PowerCycle => {
+            use qkit::helper_proto::PowerMode::{Balanced, Eco, Performance};
+            Command::Power(match u.power.as_ref().and_then(|p| p.mode) {
+                Some(Eco) => Balanced,
+                Some(Balanced) => Performance,
+                _ => Eco,
+            })
+        }
+        Command::HotspotToggle => {
+            if u.hotspot.as_ref().is_some_and(|h| h.active) {
+                Command::HotspotOff
+            } else {
+                let names = u.hotspots.names();
+                let last = u.hotspots.last.as_ref().and_then(|l| names.iter().position(|n| n == l));
+                Command::HotspotOn(last.unwrap_or(0))
+            }
+        }
+        other => other,
+    }
+}
+
 pub(crate) fn dispatch(ui: &Shared, command: Command) {
+    let command = resolve(ui, command);
     if matches!(command, Command::Show | Command::Page(_)) {
         // Làm mới số liệu ngay khi mở, khỏi chờ nhịp đo kế tiếp.
         glib::idle_add_local_once({
@@ -228,6 +256,8 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 return;
             }
+            // Đã quy về lệnh cụ thể ở `resolve`.
+            Command::PowerCycle | Command::HotspotToggle => return,
             Command::MusicToggle
             | Command::MusicNext
             | Command::MusicPrev

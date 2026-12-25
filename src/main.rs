@@ -44,9 +44,23 @@ fn main() -> glib::ExitCode {
         "Capture and annotate a screenshot",
         None,
     );
+    app.add_main_option(
+        "action",
+        glib::Char::from(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::String,
+        "Run an action in the running QKit (open, power-cycle, music-toggle, hotspot-toggle)",
+        Some("NAME"),
+    );
     app.connect_startup(app::build);
     app.connect_command_line(|app, command| {
-        if command.options_dict().contains("screenshot") {
+        let action = command
+            .options_dict()
+            .lookup_value("action", Some(glib::VariantTy::STRING))
+            .and_then(|v| v.str().map(str::to_string));
+        if let Some(name) = action {
+            app.activate_action(&format!("act-{name}"), None);
+        } else if command.options_dict().contains("screenshot") {
             app.activate_action("screenshot", None);
         } else if !command.options_dict().contains("background") {
             app.activate();

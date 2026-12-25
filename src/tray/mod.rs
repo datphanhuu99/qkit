@@ -87,6 +87,8 @@ pub enum Command {
     MusicPrev,
     MusicMute,
     MusicStop,
+    PowerCycle,
+    HotspotToggle,
     Power(qkit::helper_proto::PowerMode),
     Gpu(qkit::helper_proto::GpuMode),
     Screenshot,

@@ -4,7 +4,7 @@ Rust + GTK4, tray (ksni, feature `ayatana` để hiện chữ cạnh icon). Plan
 
 ## Bản đồ
 - `src/app/` cửa sổ GTK (`fallback.rs` = cửa sổ sidebar, `pages/` mỗi trang, `monitor.rs` vòng đo, `theme.css` token dark), `src/tray/` icon tray (`badge.rs` Hub icon, `config.rs` `~/.config/qkit/tray.json`)
-- `src/sys.rs` đo /proc,/sys + cảnh báo nhiệt (lib, có test); `src/hw/` logic phần cứng của helper (`ec.rs` offset EC + chặn đường cong nguy hiểm, `power.rs`, `runner.rs` dry-run, `state.rs`); `hotspot.rs` (port wifi-hotspot); `src/fan.rs`, `src/hotspot_store.rs` profile của người dùng (JSON)
+- `src/sys.rs` đo /proc,/sys + cảnh báo nhiệt (lib, có test); `src/hw/` logic phần cứng của helper (`ec.rs` offset EC + chặn đường cong nguy hiểm, `power.rs`, `runner.rs` dry-run, `state.rs`); `hotspot.rs` (port wifi-hotspot); `src/fan.rs`, `src/hotspot_store.rs` profile của người dùng (JSON); `src/music/` (playlist, player mpv/ffplay, yt-dlp+SHA256, library), `src/app/music.rs` + `mpris.rs`
 - `src/bin/qkit-helper.rs` + `src/helper_proto.rs`: helper root, socket `/run/qkit/helper.sock`, lệnh whitelist, SO_PEERCRED
 - `scripts/install.py` cài app user; `make install-helper` / `make uninstall-helper` cài/gỡ helper (sudo)
 

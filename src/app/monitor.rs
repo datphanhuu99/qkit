@@ -1,6 +1,6 @@
 //! Vòng đo: ~2s/lần khi cửa sổ đóng, 1s/lần khi mở. Đọc /proc,/sys trực tiếp, không spawn tiến trình mỗi tick.
 //! Cập nhật icon thanh trên, cảnh báo nhiệt và trang trong cửa sổ.
-use super::{Shared, Ui};
+use super::{Shared, Ui, music::PlayState};
 use crate::tray::{
     Action, BadgeKind, BadgeView, Command,
     config::{Icons, thermal_text},
@@ -65,6 +65,39 @@ impl Ui {
             .iter()
             .find(|p| p.ec_values == v)
             .map(|p| p.name.clone())
+    }
+
+    fn music_view(&self) -> BadgeView {
+        let m = &self.music;
+        if !m.active() {
+            return BadgeView::default();
+        }
+        let title = m.title();
+        let short: String = title.chars().take(16).collect();
+        let playing = m.state == PlayState::Playing;
+        let act = |label: &str, command| Action {
+            label: label.into(),
+            command,
+            checked: None,
+        };
+        BadgeView {
+            visible: self.prefs.music,
+            label: if title.chars().count() > 16 { format!("{short}…") } else { short },
+            guide: String::new(),
+            info: vec![format!("{}: {title}", if playing { "Đang phát" } else { "Tạm dừng" })],
+            actions: vec![
+                act(if playing { "Tạm dừng" } else { "Phát" }, Command::MusicToggle),
+                act("Bài kế", Command::MusicNext),
+                act("Bài trước", Command::MusicPrev),
+                Action {
+                    label: "Tắt tiếng".into(),
+                    command: Command::MusicMute,
+                    checked: Some(m.muted),
+                },
+                act("Dừng", Command::MusicStop),
+            ],
+            alert: false,
+        }
     }
 
     fn hotspot_view(&self) -> BadgeView {
@@ -184,6 +217,7 @@ impl Ui {
             (BadgeKind::Power, self.power_view()),
             (BadgeKind::Fan, self.fan_view()),
             (BadgeKind::Hotspot, self.hotspot_view()),
+            (BadgeKind::Music, self.music_view()),
             (
                 BadgeKind::Launcher,
                 BadgeView {
@@ -368,4 +402,10 @@ pub(crate) fn gpu_title(g: GpuMode) -> &'static str {
         GpuMode::OnDemand => "On-demand",
         GpuMode::Nvidia => "NVIDIA",
     }
+}
+
+/// Làm mới giao diện ngay sau một thao tác (trì hoãn một nhịp để thoát khỏi tín hiệu hiện tại).
+pub(crate) fn tick_soon(ui: &Shared) {
+    let ui = ui.clone();
+    glib::idle_add_local_once(move || tick(&ui));
 }

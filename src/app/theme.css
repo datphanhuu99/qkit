@@ -59,3 +59,6 @@ window.qk-win { background-color: @md_sys_color_background; color: @md_sys_color
 .qk-win button.qk-choice.selected { border-color: @md_sys_color_primary; background-color: alpha(@md_sys_color_primary, 0.12); }
 .qk-choice-title { font-size: 16px; font-weight: 800; }
 .qk-win button.qk-choice.selected .qk-choice-title { color: @md_sys_color_primary; }
+.qk-win button.flat { background-color: transparent; border-color: transparent; padding: 4px 10px; min-height: 28px; }
+.qk-win button.flat:hover { background-color: alpha(@md_sys_color_primary, 0.14); }
+.qk-win entry:focus-within { border-color: @md_sys_color_primary; outline: none; box-shadow: 0 0 0 1px @md_sys_color_primary; }

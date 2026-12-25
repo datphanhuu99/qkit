@@ -87,6 +87,7 @@ pub(crate) fn build(app: &gtk::Application) {
         hotspot: None,
         hotspots: qkit::hotspot_store::Store::load(),
         hotspot_busy: false,
+        music: super::music::Music::load(),
         monitor_source: None,
         tray_view: None,
         reset_pending: false,
@@ -95,6 +96,7 @@ pub(crate) fn build(app: &gtk::Application) {
         overlay_dismissed: false,
         settings_window: None,
     }));
+    ui.borrow_mut().music.ui = Some(Rc::downgrade(&ui));
     if let Some(error) = tray_error {
         let fallback = Fallback::new(
             app,
@@ -149,6 +151,7 @@ pub(crate) fn build(app: &gtk::Application) {
             let mut u = ui.borrow_mut();
             u.cancel_tick();
             u.close_overlays();
+            u.music.halt();
             u.hub.shutdown();
             if let Some(source) = u.monitor_source.take() {
                 source.remove();

@@ -7,7 +7,7 @@ use crate::{
     },
     pomodoro, settings,
     tray::{
-        Command, Page,
+        Command,
         config::{Icons, ThermalLabel},
     },
 };
@@ -73,15 +73,6 @@ pub(super) fn screenshot(ui: &Shared) -> PageUi {
     row.append(&button("Phím tắt…", ui, Command::Shortcut));
     row.set_halign(gtk::Align::Start);
     page.append(&row);
-    PageUi {
-        root: scrolled(&page),
-        update: None,
-        panel: None,
-    }
-}
-
-pub(super) fn soon(page_id: Page) -> PageUi {
-    let page = page_shell(page_id.title(), "Tính năng này sẽ có trong bản kế tiếp.");
     PageUi {
         root: scrolled(&page),
         update: None,

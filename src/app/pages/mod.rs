@@ -4,6 +4,7 @@ mod battery;
 mod fan;
 mod hotspot;
 mod misc;
+mod music;
 mod overview;
 mod perf;
 
@@ -24,11 +25,11 @@ pub(crate) fn build(page: Page, ui: &Shared) -> PageUi {
         Page::Perf => perf::build(ui),
         Page::Fan => fan::build(ui),
         Page::Hotspot => hotspot::build(ui),
+        Page::Music => music::build(ui),
         Page::Battery => battery::build(ui),
         Page::Pomodoro => misc::pomodoro(ui),
         Page::Screenshot => misc::screenshot(ui),
         Page::Settings => misc::settings(ui),
-        other => misc::soon(other),
     }
 }
 

@@ -1,6 +1,8 @@
 mod actions;
 mod fallback;
 mod monitor;
+mod mpris;
+mod music;
 mod pages;
 mod startup;
 pub(crate) mod widgets;
@@ -10,7 +12,7 @@ use fallback::Fallback;
 use gtk::{gio, glib, prelude::*};
 use qkit::{Phase, Settings, State, Timer};
 pub(crate) use startup::build;
-pub(crate) use monitor::tick as monitor_tick;
+pub(crate) use monitor::{tick as monitor_tick, tick_soon as monitor_tick_soon};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -47,6 +49,7 @@ pub(crate) struct Ui {
     pub(crate) hotspot: Option<HotspotStatus>,
     pub(crate) hotspots: qkit::hotspot_store::Store,
     pub(crate) hotspot_busy: bool,
+    pub(crate) music: music::Music,
     monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
@@ -225,6 +228,15 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 return;
             }
+            Command::MusicToggle
+            | Command::MusicNext
+            | Command::MusicPrev
+            | Command::MusicMute
+            | Command::MusicStop => {
+                drop(u);
+                music::command(ui, command);
+                return;
+            }
             Command::HotspotOn(i) => {
                 let name = u.hotspots.names().get(i).cloned();
                 if let Some((name, profile)) =
@@ -324,6 +336,7 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                         Duration::from_secs(15),
                     );
                 }
+                u.music.halt();
                 u.close_overlays();
                 u.app.quit();
                 return;

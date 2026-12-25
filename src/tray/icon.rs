@@ -127,6 +127,23 @@ pub(super) fn wifi() -> Vec<ksni::Icon> {
     })
 }
 
+pub(super) fn note() -> Vec<ksni::Icon> {
+    glyph(NORMAL, |cr| {
+        // Nốt nhạc: đầu nốt + cán + cờ.
+        cr.arc(5.2, 12., 2.6, 0., 2. * std::f64::consts::PI);
+        cr.fill().unwrap();
+        cr.set_line_width(1.8);
+        cr.move_to(7.6, 12.);
+        cr.line_to(7.6, 2.5);
+        cr.stroke().unwrap();
+        cr.move_to(7.6, 2.5);
+        cr.curve_to(10., 3., 12.5, 4.5, 12.5, 8.);
+        cr.curve_to(11.5, 6., 9.5, 5.8, 7.6, 5.8);
+        cr.close_path();
+        cr.fill().unwrap();
+    })
+}
+
 pub(super) fn launcher() -> Vec<ksni::Icon> {
     glyph(NORMAL, |cr| {
         cr.set_line_width(2.);

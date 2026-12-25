@@ -7,4 +7,5 @@ pub mod fan;
 pub mod helper_proto;
 pub mod hotspot_store;
 pub mod hw;
+pub mod music;
 pub mod sys;

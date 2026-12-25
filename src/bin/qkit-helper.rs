@@ -89,6 +89,7 @@ fn main() -> std::io::Result<()> {
     let mut config = CONFIG.to_string();
     let mut ctx = Ctx::default();
     let mut reapply_once = false;
+    let mut cleanup_once = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -97,11 +98,17 @@ fn main() -> std::io::Result<()> {
             "--ec-file" => ctx.ec_file = args.next().unwrap_or_default().into(),
             "--dry-run" => ctx.dry_run = true,
             "--state-dir" => ctx.state_dir = args.next().unwrap_or_default().into(),
+            "--run-dir" => ctx.run_dir = args.next().unwrap_or_default().into(),
+            "--hotspot-cleanup" => cleanup_once = true,
             "--root" => ctx.root = args.next().unwrap_or_default().into(),
             // Khôi phục một lần rồi thoát (gọi từ systemd sau ngủ dậy).
             "--reapply" => reapply_once = true,
             _ => {}
         }
+    }
+    if cleanup_once {
+        eprintln!("qkit-helper: {}", hw::hotspot_cleanup(&ctx));
+        return Ok(());
     }
     if reapply_once {
         for line in hw::reapply(&ctx) {
@@ -118,6 +125,8 @@ fn main() -> std::io::Result<()> {
     // Quyền truy cập do SO_PEERCRED quyết định; socket mở để người dùng đã cài kết nối được.
     fs::set_permissions(path, fs::Permissions::from_mode(0o666))?;
     let ctx = Arc::new(ctx);
+    let idle = ctx.clone();
+    std::thread::spawn(move || hw::idle_watch(&idle));
     // Khôi phục mode/quạt/ngưỡng sạc sau khi boot (chờ module ec_sys và power-profiles-daemon lên).
     let boot = ctx.clone();
     std::thread::spawn(move || {

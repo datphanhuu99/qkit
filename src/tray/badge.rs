@@ -14,6 +14,7 @@ pub enum Kind {
     Thermal,
     Power,
     Fan,
+    Hotspot,
     Launcher,
 }
 impl Kind {
@@ -22,6 +23,7 @@ impl Kind {
             Kind::Thermal => "thermal",
             Kind::Power => "power",
             Kind::Fan => "fan",
+            Kind::Hotspot => "hotspot",
             Kind::Launcher => "launcher",
         }
     }
@@ -30,6 +32,7 @@ impl Kind {
             Kind::Thermal | Kind::Launcher => Page::Overview,
             Kind::Power => Page::Perf,
             Kind::Fan => Page::Fan,
+            Kind::Hotspot => Page::Hotspot,
         }
     }
     fn icons(self, alert: bool) -> Vec<ksni::Icon> {
@@ -37,6 +40,7 @@ impl Kind {
             Kind::Thermal => icon::thermometer(alert),
             Kind::Power => icon::bolt(),
             Kind::Fan => icon::fan(),
+            Kind::Hotspot => icon::wifi(),
             Kind::Launcher => icon::launcher(),
         }
     }

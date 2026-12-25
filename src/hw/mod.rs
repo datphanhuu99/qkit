@@ -1,10 +1,11 @@
 //! Logic phần cứng chạy trong helper (root). Mọi thứ đi qua `Runner` để dry-run/test được.
 pub mod ec;
+pub mod hotspot;
 pub mod power;
 pub mod runner;
 pub mod state;
 
-use crate::helper_proto::{EcCommand, Request, Response, VERSION};
+use crate::helper_proto::{EcCommand, HotspotCmd, Request, Response, VERSION};
 use runner::Runner;
 use state::State;
 use std::{path::PathBuf, sync::Mutex};
@@ -17,6 +18,8 @@ pub struct Ctx {
     pub state_dir: PathBuf,
     /// Gốc của /sys (cây giả khi thử).
     pub root: PathBuf,
+    /// Thư mục chạy tạm (state hotspot, cấu hình hostapd có mật khẩu).
+    pub run_dir: PathBuf,
 }
 impl Default for Ctx {
     fn default() -> Self {
@@ -25,6 +28,7 @@ impl Default for Ctx {
             ec_file: ec::EC_FILE.into(),
             state_dir: "/var/lib/qkit".into(),
             root: "/".into(),
+            run_dir: "/run/qkit".into(),
         }
     }
 }
@@ -114,7 +118,23 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
                 Err(e) => fail(e),
             }
         }
-        _ => fail("chưa hỗ trợ".into()),
+        Request::Hotspot(cmd) => {
+            let mut r = ctx.runner();
+            let dirs = hotspot::Dirs::new(&ctx.run_dir);
+            match cmd {
+                HotspotCmd::On { name, profile } => {
+                    match hotspot::activate(&mut r, &dirs, &name, &profile) {
+                        Ok(m) => done(&r, &m),
+                        Err(e) => fail(e),
+                    }
+                }
+                HotspotCmd::Off => {
+                    let m = hotspot::deactivate(&mut r, &dirs);
+                    done(&r, &m)
+                }
+                HotspotCmd::Status => json(&hotspot::status(&r, &dirs)),
+            }
+        }
     }
 }
 
@@ -185,4 +205,22 @@ pub fn reapply(ctx: &Ctx) -> Vec<String> {
         }
     }
     notes
+}
+
+/// Luồng nền của helper: tắt hotspot khi không có thiết bị quá thời hạn (mỗi 30s; rẻ vì chỉ đọc 1 file).
+pub fn idle_watch(ctx: &Ctx) -> ! {
+    let mut since = std::time::Instant::now();
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        let _guard = HARDWARE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut r = ctx.runner();
+        hotspot::idle_tick(&mut r, &hotspot::Dirs::new(&ctx.run_dir), &mut since);
+    }
+}
+
+/// Tắt sạch hotspot còn sót (gọi từ ExecStopPost của systemd).
+pub fn hotspot_cleanup(ctx: &Ctx) -> String {
+    let _guard = HARDWARE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = ctx.runner();
+    hotspot::cleanup_all(&mut r, &hotspot::Dirs::new(&ctx.run_dir))
 }

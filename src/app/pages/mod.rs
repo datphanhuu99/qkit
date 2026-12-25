@@ -2,6 +2,7 @@
 //! Quy tắc: `update` không được đặt giá trị điều khiển có handler `borrow_mut` lên `Ui` (sẽ panic).
 mod battery;
 mod fan;
+mod hotspot;
 mod misc;
 mod overview;
 mod perf;
@@ -22,6 +23,7 @@ pub(crate) fn build(page: Page, ui: &Shared) -> PageUi {
         Page::Overview => overview::build(),
         Page::Perf => perf::build(ui),
         Page::Fan => fan::build(ui),
+        Page::Hotspot => hotspot::build(ui),
         Page::Battery => battery::build(ui),
         Page::Pomodoro => misc::pomodoro(ui),
         Page::Screenshot => misc::screenshot(ui),

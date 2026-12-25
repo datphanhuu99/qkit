@@ -112,6 +112,21 @@ pub(super) fn fan() -> Vec<ksni::Icon> {
     })
 }
 
+pub(super) fn wifi() -> Vec<ksni::Icon> {
+    glyph(NORMAL, |cr| {
+        cr.set_line_width(1.8);
+        cr.set_line_cap(cairo::LineCap::Round);
+        // Ba cung sóng + chấm, đáy tại (8, 13).
+        for r in [3.2, 6.0, 8.8] {
+            let a = std::f64::consts::FRAC_PI_4;
+            cr.arc(8., 13., r, -std::f64::consts::FRAC_PI_2 - a, -std::f64::consts::FRAC_PI_2 + a);
+            cr.stroke().unwrap();
+        }
+        cr.arc(8., 13., 1.2, 0., 2. * std::f64::consts::PI);
+        cr.fill().unwrap();
+    })
+}
+
 pub(super) fn launcher() -> Vec<ksni::Icon> {
     glyph(NORMAL, |cr| {
         cr.set_line_width(2.);

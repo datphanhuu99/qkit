@@ -4,6 +4,8 @@ Description=QKit helper (root, whitelisted commands over a Unix socket)
 [Service]
 Type=simple
 ExecStart=/usr/libexec/qkit/qkit-helper
+# Tắt hotspot sạch (xoá ap0, rule iptables/ufw) khi helper dừng hoặc lỗi.
+ExecStopPost=/usr/libexec/qkit/qkit-helper --hotspot-cleanup
 Restart=on-failure
 RuntimeDirectory=qkit
 RuntimeDirectoryMode=0755

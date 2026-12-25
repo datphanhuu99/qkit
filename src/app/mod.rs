@@ -19,7 +19,7 @@ use std::{
 use qkit::helper_proto::Request;
 use tray::{Command, Page};
 use qkit::{
-    helper_proto::{EcStatus, PowerStatus},
+    helper_proto::{EcStatus, HotspotCmd, HotspotStatus, PowerStatus},
     sys::{Alert, GpuMonitor, History, Sample, Sampler},
 };
 
@@ -44,6 +44,9 @@ pub(crate) struct Ui {
     helper: Option<String>,
     pub(crate) power: Option<PowerStatus>,
     pub(crate) fans: qkit::fan::Store,
+    pub(crate) hotspot: Option<HotspotStatus>,
+    pub(crate) hotspots: qkit::hotspot_store::Store,
+    pub(crate) hotspot_busy: bool,
     monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
@@ -222,6 +225,47 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 return;
             }
+            Command::HotspotOn(i) => {
+                let name = u.hotspots.names().get(i).cloned();
+                if let Some((name, profile)) =
+                    name.and_then(|n| u.hotspots.profiles.get(&n).cloned().map(|p| (n, p)))
+                {
+                    u.hotspot_busy = true;
+                    let chosen = name.clone();
+                    actions::helper_call(
+                        ui,
+                        Request::Hotspot(HotspotCmd::On {
+                            name,
+                            profile: Box::new(profile),
+                        }),
+                        Duration::from_secs(90),
+                        move |ui, r| {
+                            if let Ok(mut u) = ui.try_borrow_mut() {
+                                u.hotspot_busy = false;
+                                if r.is_ok() {
+                                    u.hotspots.last = Some(chosen);
+                                    u.hotspots.save();
+                                }
+                            }
+                        },
+                    );
+                }
+                return;
+            }
+            Command::HotspotOff => {
+                u.hotspot_busy = true;
+                actions::helper_call(
+                    ui,
+                    Request::Hotspot(HotspotCmd::Off),
+                    Duration::from_secs(30),
+                    |ui, _| {
+                        if let Ok(mut u) = ui.try_borrow_mut() {
+                            u.hotspot_busy = false;
+                        }
+                    },
+                );
+                return;
+            }
             Command::CoolerBoost => {
                 let on = u
                     .ec
@@ -273,6 +317,13 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 return;
             }
             Command::Quit => {
+                // Thoát QKit thì tắt luôn hotspot đang phát (helper dọn ap0, NAT, UFW).
+                if u.hotspot.as_ref().is_some_and(|h| h.active) {
+                    let _ = qkit::helper_proto::command(
+                        &Request::Hotspot(HotspotCmd::Off),
+                        Duration::from_secs(15),
+                    );
+                }
                 u.close_overlays();
                 u.app.quit();
                 return;

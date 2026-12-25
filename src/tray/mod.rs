@@ -80,6 +80,8 @@ pub enum Command {
     Page(Page),
     FanProfile(usize),
     CoolerBoost,
+    HotspotOn(usize),
+    HotspotOff,
     Power(qkit::helper_proto::PowerMode),
     Gpu(qkit::helper_proto::GpuMode),
     Screenshot,

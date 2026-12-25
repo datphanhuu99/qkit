@@ -7,7 +7,7 @@ use crate::tray::{
 };
 use gtk::{gio, glib, prelude::*};
 use qkit::{
-    helper_proto::{EcCommand, EcStatus, GpuMode, PowerMode, PowerStatus, Request, command, query},
+    helper_proto::{EcCommand, EcStatus, GpuMode, HotspotCmd, HotspotStatus, PowerMode, PowerStatus, Request, command, query},
     sys::{Edge, GpuMonitor},
 };
 use std::time::Duration;
@@ -65,6 +65,35 @@ impl Ui {
             .iter()
             .find(|p| p.ec_values == v)
             .map(|p| p.name.clone())
+    }
+
+    fn hotspot_view(&self) -> BadgeView {
+        let Some(h) = self.hotspot.as_ref().filter(|h| h.active) else {
+            return BadgeView::default();
+        };
+        let mut info = vec![
+            format!("Đang phát \"{}\" (profile {})", h.ssid, h.profile),
+            format!("Thiết bị: {}", h.clients.len()),
+        ];
+        info.extend(h.clients.iter().map(|c| {
+            format!(
+                "{} · {}",
+                if c.host == "?" { &c.mac } else { &c.host },
+                c.ip
+            )
+        }));
+        BadgeView {
+            visible: self.prefs.hotspot,
+            label: h.clients.len().to_string(),
+            guide: "99".into(),
+            info,
+            actions: vec![Action {
+                label: "Tắt hotspot".into(),
+                command: Command::HotspotOff,
+                checked: None,
+            }],
+            alert: false,
+        }
     }
 
     fn fan_view(&self) -> BadgeView {
@@ -154,6 +183,7 @@ impl Ui {
             (BadgeKind::Thermal, self.thermal_view()),
             (BadgeKind::Power, self.power_view()),
             (BadgeKind::Fan, self.fan_view()),
+            (BadgeKind::Hotspot, self.hotspot_view()),
             (
                 BadgeKind::Launcher,
                 BadgeView {
@@ -181,11 +211,30 @@ fn raise_alert(ui: &Shared, temp: u32, boost: bool) {
     u.app.send_notification(Some("heat"), &n);
 }
 
+/// Chỉ hỏi trạng thái hotspot (số thiết bị) — nhẹ, dùng khi đang phát.
+pub(crate) fn refresh_hotspot(ui: &Shared) {
+    let weak = std::rc::Rc::downgrade(ui);
+    glib::spawn_future_local(async move {
+        let h = gio::spawn_blocking(|| {
+            query::<HotspotStatus>(&Request::Hotspot(HotspotCmd::Status), Duration::from_secs(5)).ok()
+        })
+        .await
+        .unwrap_or(None);
+        if let Some(ui) = weak.upgrade()
+            && let Ok(mut u) = ui.try_borrow_mut()
+            && h.is_some()
+        {
+            u.hotspot = h;
+            u.sync_hub();
+        }
+    });
+}
+
 /// Hỏi helper còn sống không + trạng thái power/GPU (không chặn giao diện).
 pub(crate) fn refresh_state(ui: &Shared) {
     let weak = std::rc::Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let (v, p, e) = gio::spawn_blocking(|| {
+        let (v, p, e, h) = gio::spawn_blocking(|| {
             let v = qkit::helper_proto::helper_version();
             let p = v
                 .as_ref()
@@ -193,15 +242,19 @@ pub(crate) fn refresh_state(ui: &Shared) {
             let e = v
                 .as_ref()
                 .map(|_| query::<EcStatus>(&Request::Sensors, Duration::from_secs(3)));
-            (v, p, e)
+            let h = v.as_ref().and_then(|_| {
+                query::<HotspotStatus>(&Request::Hotspot(HotspotCmd::Status), Duration::from_secs(5)).ok()
+            });
+            (v, p, e, h)
         })
         .await
-        .unwrap_or((None, None, None));
+        .unwrap_or((None, None, None, None));
         if let Some(ui) = weak.upgrade()
             && let Ok(mut u) = ui.try_borrow_mut()
         {
             u.helper = v;
             u.power = p;
+            u.hotspot = h;
             if e.is_some() {
                 u.ec = e;
             }
@@ -237,6 +290,11 @@ pub(crate) fn tick(ui: &Shared) {
         u.history.push(&s);
         u.sample = s;
         u.ticks += 1;
+        if u.hotspot.as_ref().is_some_and(|h| h.active) && u.ticks.is_multiple_of(5) {
+            drop(u);
+            refresh_hotspot(ui);
+            u = ui.borrow_mut();
+        }
         if u.ticks % 15 == 1 {
             refresh_state(ui);
         }

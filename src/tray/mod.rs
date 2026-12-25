@@ -78,6 +78,8 @@ impl Page {
 pub enum Command {
     Show,
     Page(Page),
+    FanProfile(usize),
+    CoolerBoost,
     Power(qkit::helper_proto::PowerMode),
     Gpu(qkit::helper_proto::GpuMode),
     Screenshot,

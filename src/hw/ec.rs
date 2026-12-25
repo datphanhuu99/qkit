@@ -29,8 +29,11 @@ pub const BASIC_CURVE: [u8; 15] = [BASIC, 0, 20, 40, 45, 50, 60, 70, 0, 20, 40, 
 pub const BATTERY_MIN: u8 = 50;
 pub const BATTERY_MAX: u8 = 100;
 
+/// Nhiệt độ ứng với 7 điểm đường cong (nhãn của Dragon Center: <40, 40, 50, 60, 70, 80, 90 °C).
+pub const CURVE_TEMPS: [u8; 7] = [40, 40, 50, 60, 70, 80, 90];
+
 /// Đường cong nguy hiểm: quạt không được thấp khi nóng. 7 điểm tăng dần theo nhiệt độ; điểm
-/// cuối (nóng nhất) >= 60%, điểm 6 >= 40%, và không giảm dần.
+/// cuối (90°C) >= 60%, điểm 6 (80°C) >= 40%, và không giảm dần.
 pub const SAFE_LAST: u8 = 60;
 pub const SAFE_SIXTH: u8 = 40;
 
@@ -66,6 +69,20 @@ pub fn validate(values: &[u8]) -> Result<(), String> {
         curve_safe(&values[8..15]).map_err(|e| format!("GPU: {e}"))?;
     }
     Ok(())
+}
+
+/// Giá trị điểm `idx` sau khi kéo tới `v`: làm tròn bội 5, trong 0..=100, không vượt hai điểm
+/// kề (đường cong luôn tăng dần) và không thấp hơn mức an toàn ở nhiệt cao.
+pub fn clamp_point(curve: &[u8; 7], idx: usize, v: i32) -> u8 {
+    let mut lo = if idx > 0 { i32::from(curve[idx - 1]) } else { 0 };
+    let hi = if idx < 6 { i32::from(curve[idx + 1]) } else { 100 };
+    lo = lo.max(match idx {
+        6 => i32::from(SAFE_LAST),
+        5 => i32::from(SAFE_SIXTH),
+        _ => 0,
+    });
+    let v = ((v + 2).div_euclid(5) * 5).clamp(lo, hi.max(lo));
+    v as u8
 }
 
 pub fn rpm(raw: u16) -> u32 {
@@ -209,6 +226,18 @@ mod tests {
         assert_eq!(s.cpu_curve, vec![45, 60, 70, 80, 90, 95, 100]);
         ec.cooler_boost(false).unwrap();
         assert_eq!(ec.read().unwrap().mode, ADVANCED);
+    }
+    #[test]
+    fn clamp_point_keeps_curve_safe_and_monotonic() {
+        let c = [10, 25, 40, 50, 65, 80, 95];
+        assert_eq!(clamp_point(&c, 3, 43), 45);
+        assert_eq!(clamp_point(&c, 3, 90), 65, "không vượt điểm kế");
+        assert_eq!(clamp_point(&c, 3, 0), 40, "không dưới điểm trước");
+        assert_eq!(clamp_point(&c, 6, 0), 80, "điểm cuối >= điểm trước");
+        let low = [0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(clamp_point(&low, 6, 10), 60);
+        assert_eq!(clamp_point(&low, 5, 10), 40, "đường cong gốc không an toàn: nâng lên mức an toàn");
+        assert!(curve_safe(&[0, 0, 0, 0, 0, 40, 60]).is_ok());
     }
     #[test]
     fn rejects_unsafe_and_out_of_range() {

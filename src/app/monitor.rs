@@ -51,6 +51,56 @@ impl Ui {
         }
     }
 
+    /// Profile đang dùng: cái người dùng chọn gần nhất, nếu không thì cái trùng đúng EC hiện tại.
+    pub(crate) fn active_profile(&self) -> Option<String> {
+        if self.fans.active.is_some() {
+            return self.fans.active.clone();
+        }
+        let Some(Ok(e)) = &self.ec else { return None };
+        let mut v = vec![e.mode];
+        v.extend(&e.cpu_curve);
+        v.extend(&e.gpu_curve);
+        self.fans
+            .profiles
+            .iter()
+            .find(|p| p.ec_values == v)
+            .map(|p| p.name.clone())
+    }
+
+    fn fan_view(&self) -> BadgeView {
+        let mut v = BadgeView {
+            visible: self.prefs.fan,
+            guide: "Performance".into(),
+            ..BadgeView::default()
+        };
+        let Some(Ok(ec)) = &self.ec else {
+            v.info = vec!["Cần helper (make install-helper)".into()];
+            return v;
+        };
+        let active = self.active_profile();
+        let name = active
+            .clone()
+            .unwrap_or_else(|| qkit::fan::mode_name(ec.mode).to_string());
+        v.label = if ec.cooler { "Boost".into() } else { name.clone() };
+        v.info = vec![
+            format!("Profile: {name}"),
+            format!("Quạt: CPU {} · GPU {} v/p", ec.cpu_rpm, ec.gpu_rpm),
+        ];
+        for (i, p) in self.fans.profiles.iter().enumerate() {
+            v.actions.push(Action {
+                label: p.name.clone(),
+                command: Command::FanProfile(i),
+                checked: Some(!ec.cooler && active.as_deref() == Some(&p.name)),
+            });
+        }
+        v.actions.push(Action {
+            label: "Cooler Boost".into(),
+            command: Command::CoolerBoost,
+            checked: Some(ec.cooler),
+        });
+        v
+    }
+
     fn power_view(&self) -> BadgeView {
         let mut v = BadgeView {
             visible: self.prefs.power,
@@ -103,6 +153,7 @@ impl Ui {
         let wanted = [
             (BadgeKind::Thermal, self.thermal_view()),
             (BadgeKind::Power, self.power_view()),
+            (BadgeKind::Fan, self.fan_view()),
             (
                 BadgeKind::Launcher,
                 BadgeView {
@@ -134,20 +185,26 @@ fn raise_alert(ui: &Shared, temp: u32, boost: bool) {
 pub(crate) fn refresh_state(ui: &Shared) {
     let weak = std::rc::Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let (v, p) = gio::spawn_blocking(|| {
+        let (v, p, e) = gio::spawn_blocking(|| {
             let v = qkit::helper_proto::helper_version();
             let p = v
                 .as_ref()
                 .and_then(|_| query::<PowerStatus>(&Request::PowerStatus, Duration::from_secs(3)).ok());
-            (v, p)
+            let e = v
+                .as_ref()
+                .map(|_| query::<EcStatus>(&Request::Sensors, Duration::from_secs(3)));
+            (v, p, e)
         })
         .await
-        .unwrap_or((None, None));
+        .unwrap_or((None, None, None));
         if let Some(ui) = weak.upgrade()
             && let Ok(mut u) = ui.try_borrow_mut()
         {
             u.helper = v;
             u.power = p;
+            if e.is_some() {
+                u.ec = e;
+            }
             u.sync_hub();
         }
     });
@@ -206,9 +263,6 @@ pub(crate) fn tick(ui: &Shared) {
             drop(u);
             fetch_ec(ui);
             u = ui.borrow_mut();
-        }
-        if !open {
-            u.ec = None;
         }
         u.sync_hub();
         if open && let Some(f) = &u.fallback {

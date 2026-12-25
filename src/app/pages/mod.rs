@@ -1,5 +1,7 @@
 //! Các trang của cửa sổ QKit. Mỗi trang trả về widget + hàm `update` (chỉ đọc `Ui`, gọi mỗi lần đo).
 //! Quy tắc: `update` không được đặt giá trị điều khiển có handler `borrow_mut` lên `Ui` (sẽ panic).
+mod battery;
+mod fan;
 mod misc;
 mod overview;
 mod perf;
@@ -19,6 +21,8 @@ pub(crate) fn build(page: Page, ui: &Shared) -> PageUi {
     match page {
         Page::Overview => overview::build(),
         Page::Perf => perf::build(ui),
+        Page::Fan => fan::build(ui),
+        Page::Battery => battery::build(ui),
         Page::Pomodoro => misc::pomodoro(ui),
         Page::Screenshot => misc::screenshot(ui),
         Page::Settings => misc::settings(ui),

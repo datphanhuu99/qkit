@@ -43,6 +43,7 @@ pub(crate) struct Ui {
     ticks: u32,
     helper: Option<String>,
     pub(crate) power: Option<PowerStatus>,
+    pub(crate) fans: qkit::fan::Store,
     monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
@@ -214,6 +215,21 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 u.present_fallback();
                 None
+            }
+            Command::FanProfile(i) => {
+                if let Some(p) = u.fans.profiles.get(i).cloned() {
+                    actions::apply_curve(ui, Some(p.name), p.ec_values);
+                }
+                return;
+            }
+            Command::CoolerBoost => {
+                let on = u
+                    .ec
+                    .as_ref()
+                    .and_then(|e| e.as_ref().ok())
+                    .is_some_and(|e| e.cooler);
+                actions::set_cooler(ui, !on);
+                return;
             }
             Command::Power(mode) => {
                 actions::helper_call(

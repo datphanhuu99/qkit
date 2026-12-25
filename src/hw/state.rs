@@ -16,6 +16,8 @@ pub struct State {
     /// 15 giá trị EC [mode, 7 CPU, 7 GPU] lần cuối áp dụng.
     pub fan: Option<Vec<u8>>,
     pub battery: Option<u8>,
+    /// Cooler Boost đang bật (khôi phục sau boot).
+    pub cooler: bool,
 }
 
 impl State {

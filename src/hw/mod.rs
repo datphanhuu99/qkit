@@ -4,7 +4,7 @@ pub mod power;
 pub mod runner;
 pub mod state;
 
-use crate::helper_proto::{Request, Response, VERSION};
+use crate::helper_proto::{EcCommand, Request, Response, VERSION};
 use runner::Runner;
 use state::State;
 use std::{path::PathBuf, sync::Mutex};
@@ -38,6 +38,10 @@ impl Ctx {
             s.import_legacy(std::path::Path::new(state::LEGACY_POWER));
         }
         s
+    }
+    /// EC ghi thật khi không dry-run, hoặc khi dry-run nhưng trỏ vào file EC giả (thử giao diện).
+    fn ec_live(&self) -> bool {
+        !self.dry_run || self.ec_file != std::path::Path::new(ec::EC_FILE)
     }
     /// Dry-run không ghi state thật.
     fn save(&self, s: &State) -> Result<(), String> {
@@ -103,7 +107,51 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
                 Err(e) => fail(e),
             }
         }
+        Request::Ec(cmd) => {
+            let mut st = ctx.state();
+            match ec_command(ctx, &mut st, &cmd).and_then(|m| ctx.save(&st).map(|()| m)) {
+                Ok(m) => Response::Ok(m),
+                Err(e) => fail(e),
+            }
+        }
         _ => fail("chưa hỗ trợ".into()),
+    }
+}
+
+fn ec_command(ctx: &Ctx, st: &mut State, cmd: &EcCommand) -> Result<String, String> {
+    let ec = ec::Ec::new(&ctx.ec_file);
+    // Kiểm hợp lệ luôn chạy, kể cả khi chỉ dry-run.
+    match cmd {
+        EcCommand::Curve(v) => ec::validate(v)?,
+        EcCommand::Battery(p) if !(ec::BATTERY_MIN..=ec::BATTERY_MAX).contains(p) => {
+            return Err(format!(
+                "ngưỡng sạc phải {}..{}%",
+                ec::BATTERY_MIN,
+                ec::BATTERY_MAX
+            ));
+        }
+        _ => {}
+    }
+    if !ctx.ec_live() {
+        return Ok(format!("(dry-run) ec {cmd:?}"));
+    }
+    match cmd {
+        EcCommand::Curve(v) => {
+            ec.write_curve(v)?;
+            st.fan = Some(v.clone());
+            st.cooler = v[0] == ec::COOLER;
+            Ok("Đã áp dụng đường cong quạt".into())
+        }
+        EcCommand::CoolerBoost(on) => {
+            ec.cooler_boost(*on)?;
+            st.cooler = *on;
+            Ok(format!("Cooler Boost {}", if *on { "bật" } else { "tắt" }))
+        }
+        EcCommand::Battery(p) => {
+            ec.set_battery(*p)?;
+            st.battery = Some(*p);
+            Ok(format!("Ngưỡng sạc {p}%"))
+        }
     }
 }
 
@@ -120,5 +168,21 @@ pub fn reapply(ctx: &Ctx) -> Vec<String> {
     }
     notes.extend(r.warnings.iter().map(|w| format!("power: {w}")));
     notes.extend(r.log);
+    if ctx.ec_live() {
+        let ec = ec::Ec::new(&ctx.ec_file);
+        if let Some(v) = &st.fan
+            && let Err(e) = ec.write_curve(v)
+        {
+            notes.push(format!("quạt: {e}"));
+        }
+        if st.cooler && let Err(e) = ec.cooler_boost(true) {
+            notes.push(format!("cooler boost: {e}"));
+        }
+        if let Some(p) = st.battery
+            && let Err(e) = ec.set_battery(p)
+        {
+            notes.push(format!("pin: {e}"));
+        }
+    }
     notes
 }

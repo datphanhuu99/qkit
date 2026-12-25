@@ -13,6 +13,7 @@ use std::collections::HashMap;
 pub enum Kind {
     Thermal,
     Power,
+    Fan,
     Launcher,
 }
 impl Kind {
@@ -20,6 +21,7 @@ impl Kind {
         match self {
             Kind::Thermal => "thermal",
             Kind::Power => "power",
+            Kind::Fan => "fan",
             Kind::Launcher => "launcher",
         }
     }
@@ -27,12 +29,14 @@ impl Kind {
         match self {
             Kind::Thermal | Kind::Launcher => Page::Overview,
             Kind::Power => Page::Perf,
+            Kind::Fan => Page::Fan,
         }
     }
     fn icons(self, alert: bool) -> Vec<ksni::Icon> {
         match self {
             Kind::Thermal => icon::thermometer(alert),
             Kind::Power => icon::bolt(),
+            Kind::Fan => icon::fan(),
             Kind::Launcher => icon::launcher(),
         }
     }

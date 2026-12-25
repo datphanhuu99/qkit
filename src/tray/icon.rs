@@ -96,6 +96,22 @@ pub(super) fn bolt() -> Vec<ksni::Icon> {
     })
 }
 
+pub(super) fn fan() -> Vec<ksni::Icon> {
+    glyph(NORMAL, |cr| {
+        cr.translate(8., 8.);
+        for _ in 0..3 {
+            // Mỗi cánh là một giọt nước quay quanh tâm.
+            cr.move_to(0., -1.2);
+            cr.curve_to(-3.6, -2.2, -3.4, -7.4, 0.4, -7.2);
+            cr.curve_to(2.6, -7., 2.2, -3.2, 0., -1.2);
+            cr.fill().unwrap();
+            cr.rotate(2. * std::f64::consts::PI / 3.);
+        }
+        cr.arc(0., 0., 1.5, 0., 2. * std::f64::consts::PI);
+        cr.fill().unwrap();
+    })
+}
+
 pub(super) fn launcher() -> Vec<ksni::Icon> {
     glyph(NORMAL, |cr| {
         cr.set_line_width(2.);

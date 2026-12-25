@@ -82,6 +82,7 @@ pub(crate) fn build(app: &gtk::Application) {
         boosted: false,
         ticks: 0,
         helper: None,
+        power: None,
         monitor_source: None,
         tray_view: None,
         reset_pending: false,

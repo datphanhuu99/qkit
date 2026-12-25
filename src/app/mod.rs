@@ -1,3 +1,4 @@
+mod actions;
 mod fallback;
 mod monitor;
 mod pages;
@@ -15,9 +16,10 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
+use qkit::helper_proto::Request;
 use tray::{Command, Page};
 use qkit::{
-    helper_proto::EcStatus,
+    helper_proto::{EcStatus, PowerStatus},
     sys::{Alert, GpuMonitor, History, Sample, Sampler},
 };
 
@@ -40,6 +42,7 @@ pub(crate) struct Ui {
     boosted: bool,
     ticks: u32,
     helper: Option<String>,
+    pub(crate) power: Option<PowerStatus>,
     monitor_source: Option<glib::SourceId>,
     tray_view: Option<tray::View>,
     reset_pending: bool,
@@ -211,6 +214,28 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 u.present_fallback();
                 None
+            }
+            Command::Power(mode) => {
+                actions::helper_call(
+                    ui,
+                    Request::PowerMode(mode),
+                    Duration::from_secs(20),
+                    |_, _| {},
+                );
+                return;
+            }
+            Command::Gpu(mode) => {
+                actions::helper_call(ui, Request::Gpu(mode), Duration::from_secs(60), |ui, r| {
+                    if r.is_ok() {
+                        actions::notify(
+                            ui,
+                            "gpu",
+                            "QKit: đã đổi GPU",
+                            "Đăng xuất hoặc khởi động lại để có hiệu lực.",
+                        );
+                    }
+                });
+                return;
             }
             Command::Shortcut => {
                 screenshot::open_shortcut(&u.app, None);

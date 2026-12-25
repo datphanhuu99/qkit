@@ -68,7 +68,10 @@ fn serve(stream: UnixStream, config: &str, ctx: &Ctx) {
         let mut line = String::new();
         match BufReader::new((&stream).take(MAX_LINE)).read_line(&mut line) {
             Ok(n) if n > 0 => match serde_json::from_str::<Request>(&line) {
-                Ok(r) => hw::execute(ctx, r, uid.and_then(user_name).as_deref()),
+                Ok(r) => {
+                    let name = uid.and_then(user_name);
+                    hw::execute(ctx, r, name.as_deref().zip(uid))
+                },
                 Err(_) => Response::Error("lệnh không hợp lệ".into()),
             },
             _ => Response::Error("không đọc được lệnh".into()),
@@ -85,6 +88,7 @@ fn main() -> std::io::Result<()> {
     let mut socket = SOCKET.to_string();
     let mut config = CONFIG.to_string();
     let mut ctx = Ctx::default();
+    let mut reapply_once = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -92,8 +96,18 @@ fn main() -> std::io::Result<()> {
             "--config" => config = args.next().unwrap_or(config),
             "--ec-file" => ctx.ec_file = args.next().unwrap_or_default().into(),
             "--dry-run" => ctx.dry_run = true,
+            "--state-dir" => ctx.state_dir = args.next().unwrap_or_default().into(),
+            "--root" => ctx.root = args.next().unwrap_or_default().into(),
+            // Khôi phục một lần rồi thoát (gọi từ systemd sau ngủ dậy).
+            "--reapply" => reapply_once = true,
             _ => {}
         }
+    }
+    if reapply_once {
+        for line in hw::reapply(&ctx) {
+            eprintln!("qkit-helper: {line}");
+        }
+        return Ok(());
     }
     let path = Path::new(&socket);
     if let Some(dir) = path.parent() {
@@ -104,6 +118,14 @@ fn main() -> std::io::Result<()> {
     // Quyền truy cập do SO_PEERCRED quyết định; socket mở để người dùng đã cài kết nối được.
     fs::set_permissions(path, fs::Permissions::from_mode(0o666))?;
     let ctx = Arc::new(ctx);
+    // Khôi phục mode/quạt/ngưỡng sạc sau khi boot (chờ module ec_sys và power-profiles-daemon lên).
+    let boot = ctx.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        for line in hw::reapply(&boot) {
+            eprintln!("qkit-helper: {line}");
+        }
+    });
     for stream in listener.incoming().flatten() {
         let (config, ctx) = (config.clone(), ctx.clone());
         std::thread::spawn(move || serve(stream, &config, &ctx));

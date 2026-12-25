@@ -50,6 +50,13 @@ impl Runner {
     pub fn exists(&self, abs: &str) -> bool {
         self.path(abs).exists()
     }
+    /// Có lệnh `prog` trong PATH (+ sbin, vì helper chạy từ systemd) không.
+    pub fn which(&self, prog: &str) -> bool {
+        let path = std::env::var("PATH").unwrap_or_default();
+        path.split(':')
+            .chain(["/usr/sbin", "/sbin", "/usr/bin", "/bin"])
+            .any(|d| Path::new(d).join(prog).is_file())
+    }
     pub fn warn(&mut self, m: impl Into<String>) {
         self.warnings.push(m.into());
     }

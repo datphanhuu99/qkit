@@ -2,12 +2,12 @@
 //! Cập nhật icon thanh trên, cảnh báo nhiệt và trang trong cửa sổ.
 use super::{Shared, Ui};
 use crate::tray::{
-    BadgeKind, BadgeView,
+    Action, BadgeKind, BadgeView, Command,
     config::{Icons, thermal_text},
 };
 use gtk::{gio, glib, prelude::*};
 use qkit::{
-    helper_proto::{EcCommand, EcStatus, Request, command, query},
+    helper_proto::{EcCommand, EcStatus, GpuMode, PowerMode, PowerStatus, Request, command, query},
     sys::{Edge, GpuMonitor},
 };
 use std::time::Duration;
@@ -51,6 +51,49 @@ impl Ui {
         }
     }
 
+    fn power_view(&self) -> BadgeView {
+        let mut v = BadgeView {
+            visible: self.prefs.power,
+            guide: "Perf".into(),
+            ..BadgeView::default()
+        };
+        let Some(ps) = &self.power else {
+            v.info = vec!["Cần helper (make install-helper)".into()];
+            return v;
+        };
+        let mode_name = |m: PowerMode| match m {
+            PowerMode::Eco => "Eco",
+            PowerMode::Balanced => "Bal",
+            PowerMode::Performance => "Perf",
+        };
+        v.label = ps.mode.map_or(String::new(), |m| mode_name(m).into());
+        v.info = vec![
+            format!("Chế độ: {}", ps.mode.map_or("chưa chọn", |m| power_title(m))),
+            format!("GPU: {}", ps.gpu_active.map_or("?", gpu_title)),
+        ];
+        if ps.gpu.is_some() && ps.gpu != ps.gpu_active {
+            v.info.push(format!(
+                "Đã chọn {}: đăng xuất để áp dụng",
+                ps.gpu.map_or("?", gpu_title)
+            ));
+        }
+        for m in [PowerMode::Eco, PowerMode::Balanced, PowerMode::Performance] {
+            v.actions.push(Action {
+                label: format!("Chế độ {}", power_title(m)),
+                command: Command::Power(m),
+                checked: Some(ps.mode == Some(m)),
+            });
+        }
+        for g in [GpuMode::Intel, GpuMode::OnDemand, GpuMode::Nvidia] {
+            v.actions.push(Action {
+                label: format!("GPU {}", gpu_title(g)),
+                command: Command::Gpu(g),
+                checked: Some(ps.gpu.or(ps.gpu_active) == Some(g)),
+            });
+        }
+        v
+    }
+
     pub(crate) fn sync_hub(&mut self) {
         let p = self.prefs;
         let helper = match &self.helper {
@@ -59,14 +102,7 @@ impl Ui {
         };
         let wanted = [
             (BadgeKind::Thermal, self.thermal_view()),
-            (
-                BadgeKind::Power,
-                BadgeView {
-                    visible: p.power,
-                    info: vec!["Chế độ hiệu năng: sắp có".into()],
-                    ..BadgeView::default()
-                },
-            ),
+            (BadgeKind::Power, self.power_view()),
             (
                 BadgeKind::Launcher,
                 BadgeView {
@@ -94,16 +130,25 @@ fn raise_alert(ui: &Shared, temp: u32, boost: bool) {
     u.app.send_notification(Some("heat"), &n);
 }
 
-fn fetch_helper(ui: &Shared) {
+/// Hỏi helper còn sống không + trạng thái power/GPU (không chặn giao diện).
+pub(crate) fn refresh_state(ui: &Shared) {
     let weak = std::rc::Rc::downgrade(ui);
     glib::spawn_future_local(async move {
-        let v = gio::spawn_blocking(qkit::helper_proto::helper_version)
-            .await
-            .unwrap_or(None);
+        let (v, p) = gio::spawn_blocking(|| {
+            let v = qkit::helper_proto::helper_version();
+            let p = v
+                .as_ref()
+                .and_then(|_| query::<PowerStatus>(&Request::PowerStatus, Duration::from_secs(3)).ok());
+            (v, p)
+        })
+        .await
+        .unwrap_or((None, None));
         if let Some(ui) = weak.upgrade()
             && let Ok(mut u) = ui.try_borrow_mut()
         {
             u.helper = v;
+            u.power = p;
+            u.sync_hub();
         }
     });
 }
@@ -136,7 +181,7 @@ pub(crate) fn tick(ui: &Shared) {
         u.sample = s;
         u.ticks += 1;
         if u.ticks % 15 == 1 {
-            fetch_helper(ui);
+            refresh_state(ui);
         }
         let open = u.window_open();
         // GPU NVIDIA: một tiến trình sống lâu, chỉ khi cửa sổ mở.
@@ -196,4 +241,19 @@ pub(crate) fn tick(ui: &Shared) {
         }
     });
     ui.borrow_mut().monitor_source = Some(source);
+}
+
+pub(crate) fn power_title(m: PowerMode) -> &'static str {
+    match m {
+        PowerMode::Eco => "Eco",
+        PowerMode::Balanced => "Cân bằng",
+        PowerMode::Performance => "Hiệu năng",
+    }
+}
+pub(crate) fn gpu_title(g: GpuMode) -> &'static str {
+    match g {
+        GpuMode::Intel => "Intel",
+        GpuMode::OnDemand => "On-demand",
+        GpuMode::Nvidia => "NVIDIA",
+    }
 }

@@ -5,8 +5,9 @@
   sudo python3 scripts/install-helper.py uninstall
 
 Cài: /usr/libexec/qkit/qkit-helper, /etc/qkit/helper.conf (uid được phép gọi),
-/etc/systemd/system/qkit-helper.service. Không cần polkit: quyền do SO_PEERCRED + uid trong helper.conf.
-Gỡ: dừng + tắt service, bỏ 3 file trên (systemd tự dọn /run/qkit khi service dừng).
+/etc/systemd/system/qkit-helper{,-resume}.service, bật ec_sys write_support (quạt/pin), và TẮT các service cũ
+mà helper thay thế (msi-power-mode, msi-dc-restore). Không cần polkit: quyền do SO_PEERCRED + uid trong helper.conf.
+Gỡ: dừng + tắt service, bỏ các file trên (systemd tự dọn /run/qkit khi service dừng); bật lại service cũ nếu còn.
 """
 import argparse
 import os
@@ -19,6 +20,11 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = Path('/usr/libexec/qkit/qkit-helper')
 CONF = Path('/etc/qkit/helper.conf')
 UNIT = Path('/etc/systemd/system/qkit-helper.service')
+RESUME = Path('/etc/systemd/system/qkit-helper-resume.service')
+MODPROBE = Path('/etc/modprobe.d/qkit-ec_sys.conf')
+MODLOAD = Path('/etc/modules-load.d/qkit-ec_sys.conf')
+# Service cũ do helper thay thế: tắt khi cài, bật lại khi gỡ.
+OLD_SERVICES = ['msi-power-mode.service', 'msi-dc-restore.service']
 
 
 def systemctl(*args, check=True):
@@ -35,15 +41,25 @@ def install(uid, binary):
     CONF.write_text(f'allowed_uid={uid}\n')
     CONF.chmod(0o644)
     shutil.copyfile(ROOT / 'data/helper/qkit-helper.service', UNIT)
+    shutil.copyfile(ROOT / 'data/helper/qkit-helper-resume.service', RESUME)
+    MODPROBE.write_text('options ec_sys write_support=1\n')
+    MODLOAD.write_text('ec_sys\n')
+    subprocess.run(['modprobe', 'ec_sys', 'write_support=1'], check=False)
     systemctl('daemon-reload')
-    systemctl('enable', 'qkit-helper.service')
+    for old in OLD_SERVICES:
+        systemctl('disable', old, check=False)
+    systemctl('enable', 'qkit-helper.service', 'qkit-helper-resume.service')
     systemctl('restart', 'qkit-helper.service')
     print(f'Đã cài qkit-helper cho uid {uid}')
 
 
 def uninstall():
     systemctl('disable', '--now', 'qkit-helper.service', check=False)
-    for path in (UNIT, CONF, BIN):
+    systemctl('disable', 'qkit-helper-resume.service', check=False)
+    for old in OLD_SERVICES:
+        if Path('/etc/systemd/system', old).exists():
+            systemctl('enable', old, check=False)
+    for path in (UNIT, RESUME, CONF, BIN, MODPROBE, MODLOAD):
         path.unlink(missing_ok=True)
     for d in (BIN.parent, CONF.parent):
         try:

@@ -1,7 +1,7 @@
 mod badge;
 pub(crate) mod config;
 mod icon;
-pub use badge::{Hub, Kind as BadgeKind, View as BadgeView};
+pub use badge::{Action, Hub, Kind as BadgeKind, View as BadgeView};
 
 use futures_channel::mpsc::UnboundedSender;
 use ksni::{
@@ -78,6 +78,8 @@ impl Page {
 pub enum Command {
     Show,
     Page(Page),
+    Power(qkit::helper_proto::PowerMode),
+    Gpu(qkit::helper_proto::GpuMode),
     Screenshot,
     Shortcut,
     Toggle,

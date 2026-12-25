@@ -1,0 +1,11 @@
+[Unit]
+Description=QKit helper: khôi phục chế độ hiệu năng, quạt, ngưỡng sạc sau khi ngủ dậy
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/libexec/qkit/qkit-helper --reapply
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

@@ -2,6 +2,7 @@
 //! Quy tắc: `update` không được đặt giá trị điều khiển có handler `borrow_mut` lên `Ui` (sẽ panic).
 mod misc;
 mod overview;
+mod perf;
 
 use super::{Shared, Ui};
 use crate::tray::Page;
@@ -17,6 +18,7 @@ pub(crate) struct PageUi {
 pub(crate) fn build(page: Page, ui: &Shared) -> PageUi {
     match page {
         Page::Overview => overview::build(),
+        Page::Perf => perf::build(ui),
         Page::Pomodoro => misc::pomodoro(ui),
         Page::Screenshot => misc::screenshot(ui),
         Page::Settings => misc::settings(ui),

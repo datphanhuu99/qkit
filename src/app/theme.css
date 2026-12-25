@@ -54,3 +54,8 @@ window.qk-win { background-color: @md_sys_color_background; color: @md_sys_color
 .qk-win .caption { color: @md_sys_color_on_surface_variant; }
 .qk-win progressbar trough { background-color: @md_sys_color_surface_variant; }
 .qk-win progressbar progress { background-color: @md_sys_color_primary; }
+.qk-win button.qk-choice { background-color: @md_sys_color_surface; border: 1px solid @md_sys_color_outline; border-radius: 12px; padding: 16px; }
+.qk-win button.qk-choice:hover { background-color: mix(@md_sys_color_surface, @md_sys_color_primary, 0.10); }
+.qk-win button.qk-choice.selected { border-color: @md_sys_color_primary; background-color: alpha(@md_sys_color_primary, 0.12); }
+.qk-choice-title { font-size: 16px; font-weight: 800; }
+.qk-win button.qk-choice.selected .qk-choice-title { color: @md_sys_color_primary; }

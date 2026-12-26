@@ -1,4 +1,5 @@
 //! Nhạc nền: động cơ phát (mpv/ffplay), thêm link, danh sách; chạy trên luồng GTK, việc nặng ở luồng nền.
+use qkit::tr;
 use super::Shared;
 use crate::tray::Command;
 use gtk::{gio, glib};
@@ -76,8 +77,8 @@ impl Music {
     /// Gợi ý cho trang Nhạc về trình phát đang dùng.
     pub(crate) fn player_hint(&self) -> &'static str {
         match self.backend.as_ref().map(|b| b.0) {
-            None => player::NO_PLAYER,
-            Some(Backend::Ffplay) => "Đang dùng ffplay: âm lượng áp dụng từ bài kế. Cài mpv (sudo apt install mpv) để chỉnh tức thì.",
+            None => player::no_player(),
+            Some(Backend::Ffplay) => tr!("Using ffplay: volume applies from the next track. Install mpv (sudo apt install mpv) for instant changes."),
             Some(Backend::Mpv) => "",
         }
     }
@@ -147,7 +148,7 @@ fn poll(ui: &Shared) -> glib::ControlFlow {
     if status.success() && played >= Duration::from_secs(2) {
         advance(ui, true);
     } else {
-        fail(ui, &format!("Không phát được bài này (trình phát thoát: {status}). Kiểm tra mạng/yt-dlp."));
+        fail(ui, &tr!("Cannot play this track (player exited: {}). Check the network/yt-dlp.", status));
     }
     glib::ControlFlow::Break
 }
@@ -182,7 +183,7 @@ pub(crate) fn start(ui: &Shared, index: usize) {
         (track, m.backend.clone(), m.volume, m.muted, m.generation)
     };
     let Some((backend, program)) = backend else {
-        return fail(ui, player::NO_PLAYER);
+        return fail(ui, player::no_player());
     };
     let ytdlp = if youtube::is_youtube(&track.url) {
         match youtube::require_ytdlp(youtube::find_ytdlp()) {
@@ -229,7 +230,7 @@ pub(crate) fn start(ui: &Shared, index: usize) {
             glib::spawn_future_local(async move {
                 let r = gio::spawn_blocking(move || youtube::resolve(&y, &url).map(|r| r.0))
                     .await
-                    .unwrap_or_else(|_| Err("resolve bị ngắt".into()));
+                    .unwrap_or_else(|_| Err(tr!("resolve interrupted").into()));
                 let Some(ui) = weak.upgrade() else { return };
                 ui.borrow_mut().music.busy = false;
                 match r {
@@ -267,7 +268,7 @@ pub(crate) fn toggle(ui: &Shared) {
                 let mut u = ui.borrow_mut();
                 let m = &mut u.music;
                 if m.list.is_empty() {
-                    m.message = "Danh sách trống: dán link YouTube rồi bấm Thêm.".into();
+                    m.message = tr!("The list is empty: paste a YouTube link and click Add.").into();
                     None
                 } else {
                     Some(m.list.current().unwrap_or(0))
@@ -369,21 +370,21 @@ pub(crate) fn add_link(ui: &Shared, url: &str) {
         return;
     }
     if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with('/')) {
-        ui.borrow_mut().music.message = "Link cần bắt đầu bằng https:// (hoặc là đường dẫn file).".into();
+        ui.borrow_mut().music.message = tr!("The link must start with https:// (or be a file path).").into();
         return;
     }
     if ui.borrow().music.list.tracks().iter().any(|t| t.url == url) {
-        ui.borrow_mut().music.message = "Link này đã có trong danh sách.".into();
+        ui.borrow_mut().music.message = tr!("This link is already in the list.").into();
         return;
     }
     let is_yt = youtube::is_youtube(&url);
     let ytdlp = youtube::find_ytdlp();
     if is_yt && ytdlp.is_none() {
-        ui.borrow_mut().music.message = youtube::NEEDS_YTDLP.into();
+        ui.borrow_mut().music.message = youtube::needs_ytdlp().into();
         return;
     }
     ui.borrow_mut().music.busy = is_yt;
-    ui.borrow_mut().music.message = if is_yt { "Đang lấy thông tin…".into() } else { String::new() };
+    ui.borrow_mut().music.message = if is_yt { tr!("Fetching info…").into() } else { String::new() };
     let weak = Rc::downgrade(ui);
     glib::spawn_future_local(async move {
         let u2 = url.clone();
@@ -404,7 +405,7 @@ pub(crate) fn add_link(ui: &Shared, url: &str) {
             }
         })
         .await
-        .unwrap_or_else(|_| Err("bị ngắt".into()));
+        .unwrap_or_else(|_| Err(tr!("interrupted").into()));
         let Some(ui) = weak.upgrade() else { return };
         {
             let mut u = ui.borrow_mut();
@@ -415,7 +416,7 @@ pub(crate) fn add_link(ui: &Shared, url: &str) {
                     let known: Vec<String> = u.music.list.tracks().iter().map(|t| t.url.clone()).collect();
                     u.music.list.add_many(tracks.into_iter().filter(|t| !known.contains(&t.url)));
                     u.music.save();
-                    u.music.message = format!("Đã thêm {n} bài.");
+                    u.music.message = tr!("Added {} track(s).", n);
                 }
                 Err(e) => u.music.message = e,
             }

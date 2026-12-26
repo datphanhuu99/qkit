@@ -1,3 +1,4 @@
+use qkit::tr;
 use super::*;
 
 fn area(rect: gdk::Rectangle) -> i64 {
@@ -65,7 +66,7 @@ impl Editor {
                     .map_err(|e| e.to_string())
             })
             .await
-            .map_err(|_| "Screenshot rendering failed")?
+            .map_err(|_| tr!("Screenshot rendering failed"))?
             .map(|pixels| pixels.pixbuf())
         })
     }
@@ -84,7 +85,7 @@ fn export_region<'a>(
 ) -> Result<Pixbuf, Box<dyn std::error::Error>> {
     let (x, y, w, h) = (crop.x(), crop.y(), crop.width(), crop.height());
     if w == 0 || h == 0 {
-        return Err("Select a non-empty area".into());
+        return Err(tr!("Select a non-empty area").into());
     }
     if let Some(rect) = damage {
         // A large patch would cost more to copy than rendering the whole crop.
@@ -102,7 +103,7 @@ fn export_region<'a>(
         w,
         h,
     )
-    .ok_or("Could not allocate screenshot")?;
+    .ok_or(tr!("Could not allocate screenshot"))?;
     image.copy_area(x, y, w, h, &result, 0, 0);
     if let Some(rect) = damage {
         let patch = render(image, rect, strokes)?;
@@ -155,7 +156,7 @@ fn render<'a>(
             .all(|p| u32::from_ne_bytes(*p) >> 24 == 255);
     if !opaque {
         return gdk::pixbuf_get_from_surface(&data.into_inner(), 0, 0, w, h)
-            .ok_or("Could not render screenshot".into());
+            .ok_or(tr!("Could not render screenshot").into());
     }
     for pixel in data.as_chunks_mut::<4>().0 {
         let [a, r, g, b] = u32::from_ne_bytes(*pixel).to_be_bytes();

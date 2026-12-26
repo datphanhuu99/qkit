@@ -1,3 +1,4 @@
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -35,10 +36,10 @@ impl Settings {
         .iter()
         .all(|v| (1..=180).contains(v))
         {
-            return Err("Durations must be between 1 and 180 minutes.");
+            return Err(tr!("Durations must be between 1 and 180 minutes."));
         }
         if !(1..=12).contains(&self.sessions) {
-            return Err("Sessions must be between 1 and 12.");
+            return Err(tr!("Sessions must be between 1 and 12."));
         }
         Ok(())
     }
@@ -61,9 +62,9 @@ pub enum Phase {
 impl Phase {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Focus => "Focus",
-            Self::ShortBreak => "Short break",
-            Self::LongBreak => "Long break",
+            Self::Focus => tr!("Focus"),
+            Self::ShortBreak => tr!("Short break"),
+            Self::LongBreak => tr!("Long break"),
         }
     }
 }
@@ -112,9 +113,9 @@ impl Timer {
     }
     pub fn primary_label(&self) -> &'static str {
         match self.state {
-            State::Ready => "Start",
-            State::Running => "Pause",
-            State::Paused => "Resume",
+            State::Ready => tr!("Start"),
+            State::Running => tr!("Pause"),
+            State::Paused => tr!("Resume"),
         }
     }
     /// Reconcile expiry before applying a user command so a delayed tick cannot lose a completion.

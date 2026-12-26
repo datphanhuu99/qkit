@@ -1,4 +1,5 @@
 //! Trang Tổng quan: CPU, RAM, nhiệt, GPU, quạt, pin + đồ thị 60 mẫu gần nhất.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::app::{
     Ui,
@@ -62,7 +63,7 @@ fn draw(cr: &cairo::Context, w: i32, h: i32, series: &Series) {
         let _ = cr.stroke();
     }
     // Chú thích
-    for (i, (text, color)) in [("CPU %", PRIMARY), ("Nhiệt °C", WARNING)].into_iter().enumerate() {
+    for (i, (text, color)) in [("CPU %", PRIMARY), (tr!("Temp °C"), WARNING)].into_iter().enumerate() {
         let x = left + 8. + 90. * i as f64;
         cr.set_source_rgb(color.0, color.1, color.2);
         cr.arc(x, h - 6., 4., 0., 2. * PI);
@@ -74,21 +75,21 @@ fn draw(cr: &cairo::Context, w: i32, h: i32, series: &Series) {
 }
 
 pub(super) fn build() -> PageUi {
-    let page = page_shell("Tổng quan", "Số liệu máy, cập nhật mỗi giây khi cửa sổ mở.");
+    let page = page_shell(tr!("Overview"), tr!("Machine stats, updated every second while the window is open."));
     let grid = gtk::Grid::builder()
         .column_spacing(12)
         .row_spacing(12)
         .column_homogeneous(true)
         .build();
-    let (cpu, ram, temp) = (Tile::new("CPU"), Tile::new("RAM"), Tile::new("NHIỆT CPU"));
-    let (gpu, fan, bat) = (Tile::new("GPU"), Tile::new("QUẠT"), Tile::new("PIN"));
+    let (cpu, ram, temp) = (Tile::new("CPU"), Tile::new("RAM"), Tile::new(tr!("CPU TEMP")));
+    let (gpu, fan, bat) = (Tile::new("GPU"), Tile::new(tr!("FAN")), Tile::new(tr!("BATTERY")));
     for (i, t) in [&cpu, &ram, &temp, &gpu, &fan, &bat].into_iter().enumerate() {
         grid.attach(&t.root, (i % 3) as i32, (i / 3) as i32, 1, 1);
     }
     page.append(&grid);
     let graph_card = column(8);
     graph_card.add_css_class("qk-card");
-    let title = label("60 MẪU GẦN NHẤT", "qk-tile-title");
+    let title = label(tr!("LAST 60 SAMPLES"), "qk-tile-title");
     title.set_halign(gtk::Align::Start);
     graph_card.append(&title);
     let series: Series = Rc::default();
@@ -112,36 +113,36 @@ pub(super) fn build() -> PageUi {
             &s.ram_used_mb
                 .map_or("—".into(), |v| format!("{:.1} GB", v as f64 / 1024.)),
             &s.ram_total_mb
-                .map_or(String::new(), |t| format!("trên {:.0} GB", t as f64 / 1024.)),
+                .map_or(String::new(), |t| tr!("of {} GB", format!("{:.0}", t as f64 / 1024.))),
             "",
         );
         let alert = u.prefs.alert_temp;
         match s.temp {
-            Some(t) => temp.set(&format!("{t}°C"), &format!("cảnh báo từ {alert}°C"), level(t, alert)),
+            Some(t) => temp.set(&format!("{t}°C"), &tr!("alert at {}°C", alert), level(t, alert)),
             None => temp.set("—", "", ""),
         }
         match (u.gpu_latest(), qkit::sys::nvidia_loaded()) {
             (Some((load, t)), _) => gpu.set(&format!("{load}%"), &format!("{t}°C"), ""),
-            (None, true) => gpu.set("…", "đang đo", ""),
-            (None, false) => gpu.set("Đang tắt", "iGPU Intel đang dùng", ""),
+            (None, true) => gpu.set("…", tr!("measuring"), ""),
+            (None, false) => gpu.set(tr!("Disabled"), tr!("Intel iGPU in use"), ""),
         }
         match &u.ec {
             Some(Ok(e)) => fan.set(
                 &format!("{} / {}", e.cpu_rpm, e.gpu_rpm),
-                "vòng/phút CPU / GPU",
+                tr!("rpm CPU / GPU"),
                 "",
             ),
-            Some(Err(_)) | None => fan.set("—", "cần helper để đọc quạt", ""),
+            Some(Err(_)) | None => fan.set("—", tr!("helper needed to read fans"), ""),
         }
         bat.set(
             &s.battery.map_or("—".into(), |v| format!("{v}%")),
             &format!(
                 "{}{}",
                 s.battery_status.as_deref().map_or("", |st| match st {
-                    "Charging" => "Đang sạc",
-                    "Discharging" => "Đang xả",
-                    "Full" => "Đầy",
-                    _ => "Chờ",
+                    "Charging" => tr!("Charging"),
+                    "Discharging" => tr!("Discharging"),
+                    "Full" => tr!("Full"),
+                    _ => tr!("Idle"),
                 }),
                 s.battery_watts
                     .filter(|w| *w > 0.05)

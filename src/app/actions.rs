@@ -1,4 +1,5 @@
 //! Gọi helper từ giao diện: chạy ở luồng nền, kết quả quay về luồng GTK; lỗi hiện ở banner + thông báo.
+use qkit::tr;
 use super::Shared;
 use gtk::{gio, glib, prelude::*};
 use qkit::helper_proto::{EcCommand, Request, command};
@@ -21,7 +22,7 @@ pub(crate) fn helper_call(
     glib::spawn_future_local(async move {
         let r = gio::spawn_blocking(move || command(&request, wait))
             .await
-            .unwrap_or_else(|_| Err("lệnh bị ngắt".into()));
+            .unwrap_or_else(|_| Err(tr!("command interrupted").into()));
         let Some(ui) = weak.upgrade() else { return };
         match &r {
             Err(e) => {

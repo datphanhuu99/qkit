@@ -1,5 +1,6 @@
 //! Profile hotspot của người dùng (`~/.config/qkit/hotspot.json`, quyền 0600 vì có mật khẩu)
 //! + nhập từ `wifi-hotspot/profiles.json`.
+use crate::tr;
 use crate::{helper_proto::HotspotProfile, hw::hotspot::validate};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,7 +20,7 @@ pub struct Store {
 }
 
 pub fn default_profile(ssid: &str) -> HotspotProfile {
-    serde_json::from_value(serde_json::json!({ "ssid": ssid })).expect("mặc định hợp lệ")
+    serde_json::from_value(serde_json::json!({ "ssid": ssid })).expect("default is valid")
 }
 
 /// Chuỗi QR chuẩn để điện thoại tự nối Wi-Fi.
@@ -90,7 +91,7 @@ impl Store {
         self.profiles
             .remove(name)
             .map(|_| ())
-            .ok_or_else(|| "không có profile này".into())
+            .ok_or_else(|| tr!("no such profile").into())
     }
     /// Nhập file `profiles.json` của `wifi-hotspot`: trả về (số đã nhập, lý do các profile bị bỏ).
     pub fn import(&mut self, path: &Path) -> (usize, Vec<String>) {
@@ -98,7 +99,7 @@ impl Store {
             return (0, vec![]);
         };
         let Ok(map) = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(&text) else {
-            return (0, vec!["file không phải JSON object".into()]);
+            return (0, vec![tr!("file is not a JSON object").into()]);
         };
         let (mut n, mut skipped) = (0, vec![]);
         for (name, v) in map {

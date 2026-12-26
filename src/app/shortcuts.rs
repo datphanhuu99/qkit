@@ -1,5 +1,6 @@
 //! Phím tắt toàn cục qua GNOME custom keybindings (gsettings): mỗi phím chạy `qkit --action <tên>`.
 //! QKit không giữ hook bàn phím nào; GNOME gọi lệnh khi bấm phím, tiến trình QKit đang chạy nhận action.
+use qkit::tr;
 use gtk::{gio, prelude::*};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -17,14 +18,14 @@ const SCHEMAS: [&str; 5] = [
 
 /// (tên action, nhãn, các phím gợi ý theo thứ tự ưu tiên).
 pub(crate) const ACTIONS: [(&str, &str, &[&str]); 4] = [
-    ("open", "Mở QKit", &["<Super>q", "<Super><Alt>q"]),
-    ("power-cycle", "Đổi chế độ hiệu năng", &["<Super><Alt>p", "<Super><Shift>p"]),
-    ("music-toggle", "Phát / tạm dừng nhạc", &["<Super><Alt>space", "<Super><Alt>m"]),
-    ("hotspot-toggle", "Bật / tắt hotspot", &["<Super><Alt>h", "<Super><Shift>h"]),
+    ("open", "Open QKit", &["<Super>q", "<Super><Alt>q"]),
+    ("power-cycle", "Switch performance mode", &["<Super><Alt>p", "<Super><Shift>p"]),
+    ("music-toggle", "Play / pause music", &["<Super><Alt>space", "<Super><Alt>m"]),
+    ("hotspot-toggle", "Toggle hotspot", &["<Super><Alt>h", "<Super><Shift>h"]),
 ];
 
 pub(crate) fn label_of(action: &str) -> &'static str {
-    ACTIONS.iter().find(|a| a.0 == action).map_or("", |a| a.1)
+    ACTIONS.iter().find(|a| a.0 == action).map_or("", |a| tr!(a.1))
 }
 
 #[derive(Default, Clone, PartialEq, Debug)]
@@ -68,7 +69,7 @@ fn normalize(accel: &str) -> Option<(gtk::gdk::Key, gtk::gdk::ModifierType)> {
 /// Phím tắt người dùng đọc được ("Super+Q").
 pub(crate) fn pretty(accel: &str) -> String {
     if accel.is_empty() {
-        return "chưa gán".into();
+        return tr!("not set").into();
     }
     normalize(accel).map_or_else(|| accel.to_string(), |(k, m)| {
         gtk::accelerator_get_label(k, m).to_string()
@@ -110,7 +111,7 @@ fn system_bindings() -> Vec<(String, Vec<String>)> {
     }
     for path in custom_paths().iter().filter(|p| !p.starts_with(PATH_PREFIX)) {
         let s = gio::Settings::with_path(CUSTOM_SCHEMA, path);
-        out.push((format!("phím tắt tuỳ chỉnh \"{}\"", s.string("name")), vec![s.string("binding").to_string()]));
+        out.push((tr!("custom shortcut \"{}\"", s.string("name")), vec![s.string("binding").to_string()]));
     }
     out
 }
@@ -157,7 +158,7 @@ fn path_of(action: &str) -> String {
 /// Ghi các phím của QKit vào GNOME: bỏ mục cũ của QKit, thêm mục cho phím đã gán; mục của người khác giữ nguyên.
 pub(crate) fn apply(s: &Shortcuts) -> Result<(), String> {
     if !schema_exists(MEDIA_KEYS) || !schema_exists(CUSTOM_SCHEMA) {
-        return Err("Không tìm thấy phím tắt của GNOME (cần GNOME Settings Daemon)".into());
+        return Err(tr!("GNOME shortcuts not found (GNOME Settings Daemon is required)").into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy();
@@ -203,10 +204,10 @@ pub(crate) fn auto_assign(s: &mut Shortcuts) {
 pub(crate) fn assign(s: &mut Shortcuts, action: &str, binding: &str) -> Result<(), String> {
     if !binding.is_empty() {
         if normalize(binding).is_none() {
-            return Err("Tổ hợp phím không hợp lệ".into());
+            return Err(tr!("Invalid key combination").into());
         }
         if let Some(who) = conflict(binding, s, action) {
-            return Err(format!("{} đã dùng bởi {who}", pretty(binding)));
+            return Err(tr!("{} is already used by {}", pretty(binding), who));
         }
     }
     s.map.insert(action.to_string(), binding.to_string());
@@ -228,7 +229,7 @@ mod tests {
     #[test]
     fn action_paths_are_ours() {
         assert!(path_of("open").starts_with(PATH_PREFIX) && path_of("open").ends_with('/'));
-        assert_eq!(label_of("hotspot-toggle"), "Bật / tắt hotspot");
+        assert_eq!(label_of("hotspot-toggle"), tr!("Toggle hotspot"));
     }
     #[test]
     fn default_candidates_are_unique() {

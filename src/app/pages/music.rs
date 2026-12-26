@@ -1,4 +1,5 @@
 //! Trang Nhạc: dán link YouTube, danh sách bài, điều khiển, âm lượng/tắt tiếng, quản lý yt-dlp.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::app::{
     Shared, Ui,
@@ -23,11 +24,11 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
 
 fn describe(s: &youtube::Status) -> String {
     match (&s.path, &s.version) {
-        (None, _) => "yt-dlp: chưa cài".into(),
+        (None, _) => tr!("yt-dlp: not installed").into(),
         (Some(p), v) => format!(
             "yt-dlp {} ({}: {})",
-            v.as_deref().unwrap_or("không rõ phiên bản"),
-            if s.from_path { "trong PATH" } else { "do QKit quản lý" },
+            v.as_deref().unwrap_or(tr!("unknown version")),
+            if s.from_path { tr!("in PATH") } else { tr!("managed by QKit") },
             p.display()
         ),
     }
@@ -39,12 +40,12 @@ fn ytdlp_section() -> gtk::Box {
     card.add_css_class("qk-card");
     let title = label("YT-DLP", "qk-tile-title");
     title.set_halign(gtk::Align::Start);
-    let status = label("yt-dlp: đang kiểm tra…", "qk-dim");
+    let status = label(tr!("yt-dlp: checking…"), "qk-dim");
     status.set_halign(gtk::Align::Start);
     status.set_wrap(true);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let install = gtk::Button::with_label("Tải yt-dlp");
-    let remove = gtk::Button::with_label("Gỡ bản của QKit");
+    let install = gtk::Button::with_label(tr!("Download yt-dlp"));
+    let remove = gtk::Button::with_label(tr!("Remove QKit's copy"));
     row.append(&install);
     row.append(&remove);
     card.append(&title);
@@ -54,7 +55,7 @@ fn ytdlp_section() -> gtk::Box {
     let refresh = {
         let (status, install, remove) = (status.clone(), install.clone(), remove.clone());
         Rc::new(move |note: Option<String>| {
-            status.set_label("yt-dlp: đang kiểm tra…");
+            status.set_label(tr!("yt-dlp: checking…"));
             for b in [&install, &remove] {
                 b.set_sensitive(false);
             }
@@ -67,7 +68,7 @@ fn ytdlp_section() -> gtk::Box {
                     Some(n) => format!("{n}\n{}", describe(&s)),
                     None => describe(&s),
                 });
-                install.set_label(if managed { "Cập nhật yt-dlp" } else { "Tải yt-dlp" });
+                install.set_label(if managed { tr!("Update yt-dlp") } else { tr!("Download yt-dlp") });
                 install.set_sensitive(true);
                 remove.set_sensitive(managed);
             });
@@ -82,30 +83,30 @@ fn ytdlp_section() -> gtk::Box {
                 .modal(true)
                 .message_type(gtk::MessageType::Question)
                 .buttons(gtk::ButtonsType::None)
-                .text(if managed { "Cập nhật yt-dlp?" } else { "Tải yt-dlp?" })
+                .text(if managed { tr!("Update yt-dlp?") } else { tr!("Download yt-dlp?") })
                 .secondary_text(
-                    "QKit sẽ tải yt-dlp_linux và SHA2-256SUMS từ github.com/yt-dlp/yt-dlp, kiểm SHA-256, \
-                     rồi cài vào ~/.local/share/qkit/bin/yt-dlp. Ngoài lúc bạn bấm, QKit không tải gì.",
+                    tr!("QKit will download yt-dlp_linux and SHA2-256SUMS from github.com/yt-dlp/yt-dlp, verify the SHA-256, \
+                     then install it to ~/.local/share/qkit/bin/yt-dlp. QKit downloads nothing unless you click."),
                 )
                 .build();
             dialog.set_transient_for(b.root().and_downcast::<gtk::Window>().as_ref());
-            dialog.add_button("Huỷ", gtk::ResponseType::Cancel);
-            dialog.add_button("Tải", gtk::ResponseType::Accept);
+            dialog.add_button(tr!("Cancel"), gtk::ResponseType::Cancel);
+            dialog.add_button(tr!("Download"), gtk::ResponseType::Accept);
             dialog.set_default_response(gtk::ResponseType::Cancel);
             let (refresh, status, install, remove) = (refresh.clone(), status.clone(), install.clone(), remove.clone());
             dialog.connect_response(move |d, r| {
                 if r == gtk::ResponseType::Accept {
-                    status.set_label("yt-dlp: đang tải và kiểm tra…");
+                    status.set_label(tr!("yt-dlp: downloading and verifying…"));
                     install.set_sensitive(false);
                     remove.set_sensitive(false);
                     let refresh = refresh.clone();
                     glib::spawn_future_local(async move {
                         let r = gio::spawn_blocking(youtube::install_managed)
                             .await
-                            .unwrap_or_else(|_| Err("bị ngắt".into()));
+                            .unwrap_or_else(|_| Err(tr!("interrupted").into()));
                         refresh(Some(match r {
-                            Ok(()) => "Đã cài; checksum khớp.".to_string(),
-                            Err(e) => format!("Lỗi: {e}"),
+                            Ok(()) => tr!("Installed; checksum verified.").to_string(),
+                            Err(e) => tr!("Error: {}", e),
                         }));
                     });
                 }
@@ -118,8 +119,8 @@ fn ytdlp_section() -> gtk::Box {
         let refresh = refresh.clone();
         remove.connect_clicked(move |_| {
             refresh(Some(match youtube::remove_managed() {
-                Ok(()) => "Đã gỡ bản của QKit.".to_string(),
-                Err(e) => format!("Lỗi: {e}"),
+                Ok(()) => tr!("Removed QKit's copy.").to_string(),
+                Err(e) => tr!("Error: {}", e),
             }));
         });
     }
@@ -128,17 +129,17 @@ fn ytdlp_section() -> gtk::Box {
 
 pub(super) fn build(ui: &Shared) -> PageUi {
     let page = page_shell(
-        "Nhạc",
-        "Phát âm thanh YouTube dưới nền, không quảng cáo, không cửa sổ video. Phím media của bàn phím điều khiển được.",
+        tr!("Music"),
+        tr!("Play YouTube audio in the background: no ads, no video window. Keyboard media keys work."),
     );
 
     // Thêm link
     let add_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let entry = gtk::Entry::builder()
-        .placeholder_text("Dán link video hoặc playlist YouTube…")
+        .placeholder_text(tr!("Paste a YouTube video or playlist link…"))
         .hexpand(true)
         .build();
-    let add = gtk::Button::with_label("Thêm");
+    let add = gtk::Button::with_label(tr!("Add"));
     add.add_css_class("suggested-action");
     add_row.append(&entry);
     add_row.append(&add);
@@ -167,27 +168,27 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     // Điều khiển
     let card = column(10);
     card.add_css_class("qk-card");
-    let now = label("Chưa phát", "qk-tile-value");
+    let now = label(tr!("Not playing"), "qk-tile-value");
     now.set_halign(gtk::Align::Start);
     now.set_ellipsize(gtk::pango::EllipsizeMode::End);
     now.set_max_width_chars(48);
     card.append(&now);
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let prev = gtk::Button::with_label("⏮");
-    let play = gtk::Button::with_label("Phát");
+    let play = gtk::Button::with_label(tr!("Play"));
     play.add_css_class("suggested-action");
     let nextb = gtk::Button::with_label("⏭");
-    let stopb = gtk::Button::with_label("Dừng");
-    prev.set_tooltip_text(Some("Bài trước"));
-    nextb.set_tooltip_text(Some("Bài kế"));
-    let repeat = gtk::Button::with_label("Lặp: …");
-    let shuffle = gtk::Button::with_label("Trộn: …");
+    let stopb = gtk::Button::with_label(tr!("Stop"));
+    prev.set_tooltip_text(Some(tr!("Previous")));
+    nextb.set_tooltip_text(Some(tr!("Next")));
+    let repeat = gtk::Button::with_label(tr!("Repeat: …"));
+    let shuffle = gtk::Button::with_label(tr!("Shuffle: …"));
     for b in [&prev, &play, &nextb, &stopb, &repeat, &shuffle] {
         controls.append(b);
     }
     card.append(&controls);
     let vol_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let mute = gtk::Button::with_label("Tắt tiếng");
+    let mute = gtk::Button::with_label(tr!("Mute"));
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0., 100., 5.);
     scale.set_hexpand(true);
     scale.set_draw_value(true);
@@ -234,7 +235,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     // Danh sách
     let list_card = column(6);
     list_card.add_css_class("qk-card");
-    let list_title = label("DANH SÁCH", "qk-tile-title");
+    let list_title = label(tr!("PLAYLIST"), "qk-tile-title");
     list_title.set_halign(gtk::Align::Start);
     list_card.append(&list_title);
     let rows = column(2);
@@ -253,17 +254,17 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         msg.set_label(&m.message);
         let title = m.title();
         now.set_label(match m.state {
-            PlayState::Stopped => "Chưa phát",
+            PlayState::Stopped => tr!("Not playing"),
             _ => &title,
         });
-        play.set_label(if m.state == PlayState::Playing { "Tạm dừng" } else { "Phát" });
+        play.set_label(if m.state == PlayState::Playing { tr!("Pause") } else { tr!("Play") });
         repeat.set_label(match m.repeat {
-            Repeat::Off => "Lặp: tắt",
-            Repeat::All => "Lặp: cả danh sách",
-            Repeat::One => "Lặp: một bài",
+            Repeat::Off => tr!("Repeat: off"),
+            Repeat::All => tr!("Repeat: all"),
+            Repeat::One => tr!("Repeat: one"),
         });
-        shuffle.set_label(if m.list.shuffle() { "Trộn: bật" } else { "Trộn: tắt" });
-        mute.set_label(if m.muted { "Bật tiếng" } else { "Tắt tiếng" });
+        shuffle.set_label(if m.list.shuffle() { tr!("Shuffle: on") } else { tr!("Shuffle: off") });
+        mute.set_label(if m.muted { tr!("Unmute") } else { tr!("Mute") });
         note.set_label(m.player_hint());
         add.set_sensitive(!m.busy);
         let k = (m.list.tracks().to_vec(), m.list.current(), m.state);
@@ -274,7 +275,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             rows.remove(&c);
         }
         if k.0.is_empty() {
-            rows.append(&label("Chưa có bài nào. Dán link ở trên rồi bấm Thêm.", "qk-dim"));
+            rows.append(&label(tr!("No tracks yet. Paste a link above and click Add."), "qk-dim"));
         }
         for (i, t) in k.0.iter().enumerate() {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
@@ -286,10 +287,10 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             name.set_max_width_chars(60);
             row.append(&name);
             for (icon, tip, act) in [
-                ("media-playback-start-symbolic", "Phát bài này", 0),
-                ("go-up-symbolic", "Lên", 1),
-                ("go-down-symbolic", "Xuống", 2),
-                ("user-trash-symbolic", "Xoá", 3),
+                ("media-playback-start-symbolic", tr!("Play this track"), 0),
+                ("go-up-symbolic", tr!("Up"), 1),
+                ("go-down-symbolic", tr!("Down"), 2),
+                ("user-trash-symbolic", tr!("Remove"), 3),
             ] {
                 let b = icon_button(icon, tip);
                 let weak = weak.clone();

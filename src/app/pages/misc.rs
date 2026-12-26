@@ -1,4 +1,5 @@
 //! Các trang nhỏ: Pomodoro, Chụp ảnh, Cài đặt, và trang chờ tính năng.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::{
     app::{
@@ -29,7 +30,7 @@ fn button(text: &str, ui: &Shared, command: Command) -> gtk::Button {
 }
 
 pub(super) fn pomodoro(ui: &Shared) -> PageUi {
-    let page = page_shell("Pomodoro", "Một chút tập trung, một chút nghỉ ngơi.");
+    let page = page_shell("Pomodoro", tr!("A little focus, a little rest."));
     let body = column(12);
     body.set_halign(gtk::Align::Start);
     body.set_width_request(380);
@@ -46,8 +47,8 @@ pub(super) fn pomodoro(ui: &Shared) -> PageUi {
         });
     }
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    row.append(&button("Đặt lại chu kỳ…", ui, Command::Reset));
-    let settings_button = gtk::Button::with_label("Thời lượng…");
+    row.append(&button(tr!("Reset cycle…"), ui, Command::Reset));
+    let settings_button = gtk::Button::with_label(tr!("Durations…"));
     let weak = Rc::downgrade(ui);
     settings_button.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
@@ -66,14 +67,14 @@ pub(super) fn pomodoro(ui: &Shared) -> PageUi {
 
 pub(super) fn screenshot(ui: &Shared) -> PageUi {
     let page = page_shell(
-        "Chụp ảnh",
-        "Chụp màn hình rồi chú thích, cắt, xuất ra file hoặc clipboard.",
+        tr!("Screenshot"),
+        tr!("Capture the screen, then annotate, crop, and export to a file or the clipboard."),
     );
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let go = button("Chụp ảnh…", ui, Command::Screenshot);
+    let go = button(tr!("Take screenshot…"), ui, Command::Screenshot);
     go.add_css_class("suggested-action");
     row.append(&go);
-    row.append(&button("Phím tắt…", ui, Command::Shortcut));
+    row.append(&button(tr!("Shortcuts…"), ui, Command::Shortcut));
     row.set_halign(gtk::Align::Start);
     page.append(&row);
     PageUi {
@@ -103,19 +104,42 @@ fn labelled(text: &str, w: &impl IsA<gtk::Widget>) -> gtk::Box {
 }
 
 pub(super) fn settings(ui: &Shared) -> PageUi {
-    let page = page_shell("Cài đặt", "Icon trên thanh trên, cảnh báo nhiệt.");
-    let icons = section("ICON TRÊN THANH TRÊN");
+    let page = page_shell(tr!("Settings"), tr!("Top-bar icons, language, and heat alerts."));
+    let language = section(tr!("LANGUAGE"));
+    let lang_dd = gtk::DropDown::from_strings(&["English", "Tiếng Việt"]);
+    lang_dd.set_selected(match qkit::i18n::lang() {
+        qkit::i18n::Lang::En => 0,
+        qkit::i18n::Lang::Vi => 1,
+    });
+    let lang_hint = label("", "qk-dim");
+    lang_hint.set_wrap(true);
+    lang_hint.set_halign(gtk::Align::Start);
+    let hint = lang_hint.clone();
+    lang_dd.connect_selected_notify(move |d| {
+        let lang = if d.selected() == 1 { qkit::i18n::Lang::Vi } else { qkit::i18n::Lang::En };
+        match settings::save_language(lang) {
+            Ok(()) if lang == qkit::i18n::lang() => hint.set_label(""),
+            Ok(()) => hint.set_label(qkit::i18n::translate_to(
+                lang,
+                "Restart QKit to apply the language everywhere.",
+            )),
+            Err(e) => hint.set_label(&e),
+        }
+    });
+    language.append(&labelled(tr!("Language"), &lang_dd));
+    language.append(&lang_hint);
+    let icons = section(tr!("TOP-BAR ICONS"));
     type Setter = fn(&mut Icons, bool);
     type Getter = fn(&Icons) -> bool;
     // Giá trị ban đầu được nạp ở lần `update` đầu (lúc build `Ui` đang bị mượn nên chưa đọc được).
     let mut sync: Vec<Syncer> = vec![];
     let items: [(&str, Getter, Setter); 6] = [
-        ("Nhiệt độ / CPU", |p| p.thermal, |p, v| p.thermal = v),
-        ("Chế độ hiệu năng", |p| p.power, |p, v| p.power = v),
-        ("Quạt", |p| p.fan, |p, v| p.fan = v),
-        ("Hotspot (khi bật)", |p| p.hotspot, |p, v| p.hotspot = v),
-        ("Nhạc (khi phát)", |p| p.music, |p, v| p.music = v),
-        ("Mở QKit [Q]", |p| p.launcher, |p, v| p.launcher = v),
+        (tr!("Temperature / CPU"), |p| p.thermal, |p, v| p.thermal = v),
+        (tr!("Performance mode"), |p| p.power, |p, v| p.power = v),
+        (tr!("Fan"), |p| p.fan, |p, v| p.fan = v),
+        (tr!("Hotspot (when on)"), |p| p.hotspot, |p, v| p.hotspot = v),
+        (tr!("Music (when playing)"), |p| p.music, |p, v| p.music = v),
+        (tr!("Open QKit [Q]"), |p| p.launcher, |p, v| p.launcher = v),
     ];
     for (text, get, set) in items {
         let c = gtk::CheckButton::with_label(text);
@@ -134,10 +158,10 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
         icons.append(&c);
     }
     let labels = gtk::DropDown::from_strings(&[
-        "Nhiệt + CPU (44° 2%)",
-        "Chỉ nhiệt (44°)",
-        "Chỉ CPU (2%)",
-        "Không chữ",
+        tr!("Temp + CPU (44° 2%)"),
+        tr!("Temp only (44°)"),
+        tr!("CPU only (2%)"),
+        tr!("No text"),
     ]);
     let l2 = labels.clone();
     sync.push(Box::new(move |u| {
@@ -163,9 +187,9 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
             u.set_prefs(p);
         }
     });
-    icons.append(&labelled("Chữ cạnh icon nhiệt", &labels));
+    icons.append(&labelled(tr!("Text next to the temperature icon"), &labels));
 
-    let alert = section("CẢNH BÁO NHIỆT");
+    let alert = section(tr!("HEAT ALERT"));
     let sw = gtk::Switch::builder().valign(gtk::Align::Center).build();
     let s2 = sw.clone();
     sync.push(Box::new(move |u| s2.set_active(u.prefs.alert)));
@@ -179,7 +203,7 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
             u.set_prefs(p);
         }
     });
-    alert.append(&labelled("Bật cảnh báo", &sw));
+    alert.append(&labelled(tr!("Enable alert"), &sw));
     let spin = gtk::SpinButton::with_range(60., 105., 1.);
     let sp2 = spin.clone();
     sync.push(Box::new(move |u| sp2.set_value(f64::from(u.prefs.alert_temp))));
@@ -193,8 +217,8 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
             u.set_prefs(p);
         }
     });
-    alert.append(&labelled("Cảnh báo khi CPU từ (°C)", &spin));
-    let boost = gtk::CheckButton::with_label("Tự bật Cooler Boost khi nóng (cần helper)");
+    alert.append(&labelled(tr!("Alert when CPU reaches (°C)"), &spin));
+    let boost = gtk::CheckButton::with_label(tr!("Turn on Cooler Boost automatically when hot (needs helper)"));
     let b2 = boost.clone();
     sync.push(Box::new(move |u| b2.set_active(u.prefs.alert_boost)));
     let weak = Rc::downgrade(ui);
@@ -212,6 +236,7 @@ pub(super) fn settings(ui: &Shared) -> PageUi {
     let body = column(12);
     body.set_halign(gtk::Align::Start);
     body.set_width_request(460);
+    body.append(&language);
     body.append(&icons);
     body.append(&alert);
     body.append(&shortcuts_section(ui, &mut sync));
@@ -235,7 +260,7 @@ fn capture_key(parent: &gtk::Window, title: &str, done: impl Fn(String) + 'stati
     let w = gtk::Window::builder()
         .transient_for(parent)
         .modal(true)
-        .title("Gán phím tắt")
+        .title(tr!("Assign shortcut"))
         .resizable(false)
         .build();
     w.add_css_class("qk-win");
@@ -245,7 +270,7 @@ fn capture_key(parent: &gtk::Window, title: &str, done: impl Fn(String) + 'stati
     body.set_margin_top(20);
     body.set_margin_bottom(20);
     body.append(&label(title, "qk-tile-value"));
-    body.append(&label("Bấm tổ hợp phím mới (có Super, Ctrl hoặc Alt). Esc để huỷ.", "qk-dim"));
+    body.append(&label(tr!("Press the new key combination (with Super, Ctrl or Alt). Esc to cancel."), "qk-dim"));
     w.set_child(Some(&body));
     let key = gtk::EventControllerKey::new();
     let wc = w.clone();
@@ -272,9 +297,9 @@ fn capture_key(parent: &gtk::Window, title: &str, done: impl Fn(String) + 'stati
 
 fn shortcuts_section(ui: &Shared, sync: &mut Vec<Syncer>) -> gtk::Box {
     use crate::app::shortcuts::{self, ACTIONS};
-    let card = section("PHÍM TẮT TOÀN CỤC");
+    let card = section(tr!("GLOBAL SHORTCUTS"));
     card.append(&label(
-        "Đăng ký qua GNOME (không giữ hook bàn phím). Phím mới được kiểm trùng với phím hệ thống.",
+        tr!("Registered through GNOME (no keyboard hook). New keys are checked against system shortcuts."),
         "qk-dim",
     ));
     if let Some(l) = card.last_child() {
@@ -294,8 +319,8 @@ fn shortcuts_section(ui: &Shared, sync: &mut Vec<Syncer>) -> gtk::Box {
         let keys = label("…", "qk-dim");
         let k2 = keys.clone();
         sync.push(Box::new(move |u| k2.set_label(&shortcuts::pretty(u.shortcuts.binding(action)))));
-        let set = gtk::Button::with_label("Gán…");
-        let clear = gtk::Button::with_label("Xoá");
+        let set = gtk::Button::with_label(tr!("Assign…"));
+        let clear = gtk::Button::with_label(tr!("Clear"));
         for w in [name.upcast_ref::<gtk::Widget>(), keys.upcast_ref(), set.upcast_ref(), clear.upcast_ref()] {
             row.append(w);
         }

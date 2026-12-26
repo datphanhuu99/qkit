@@ -1,3 +1,4 @@
+use qkit::tr;
 use crate::app::widgets::{column, label};
 use gtk::prelude::*;
 use qkit::{Phase, Timer};
@@ -16,9 +17,9 @@ impl Panel {
     pub(crate) fn append_to(outer: &gtk::Box) -> Self {
         let card = column(12);
         card.add_css_class("card");
-        let phase = label("Focus", "phase");
+        let phase = label(tr!("Focus"), "phase");
         let clock = label("25:00", "timer");
-        let count = label("0 completed · Ready", "caption");
+        let count = label(tr!("0 completed · Ready"), "caption");
         let progress = gtk::ProgressBar::new();
         progress.set_show_text(false);
         for l in [&phase, &clock, &count] {
@@ -26,10 +27,10 @@ impl Panel {
         }
         card.append(&progress);
         outer.append(&card);
-        let primary = gtk::Button::with_label("Start");
+        let primary = gtk::Button::with_label(tr!("Start"));
         primary.add_css_class("suggested-action");
         outer.append(&primary);
-        let break_button = gtk::Button::with_label("Take a break now");
+        let break_button = gtk::Button::with_label(tr!("Take a break now"));
         outer.append(&break_button);
         Self {
             clock,
@@ -45,12 +46,12 @@ impl Panel {
         self.clock.set_label(display);
         self.phase.set_label(timer.phase.label());
         self.count
-            .set_label(&format!("{} completed · {state}", timer.completed));
+            .set_label(&tr!("{} completed · {}", timer.completed, state));
         self.primary.set_label(timer.primary_label());
         self.break_button.set_label(if timer.phase == Phase::Focus {
-            "Take a break now"
+            tr!("Take a break now")
         } else {
-            "Skip this break"
+            tr!("Skip this break")
         });
         self.progress.set_fraction(timer.progress(now));
     }

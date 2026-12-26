@@ -1,4 +1,5 @@
 //! Trang Pin: ngưỡng sạc 50-100% (ghi EC 0xef qua helper).
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::app::{
     Shared, Ui, actions,
@@ -10,14 +11,14 @@ use std::{cell::Cell, rc::Rc};
 
 pub(super) fn build(ui: &Shared) -> PageUi {
     let page = page_shell(
-        "Pin",
-        "Giới hạn mức sạc để pin bền hơn. Máy dừng sạc khi đạt ngưỡng này.",
+        tr!("Battery"),
+        tr!("Limit the charge level to make the battery last longer. Charging stops at this threshold."),
     );
     let card = column(12);
     card.add_css_class("qk-card");
     card.set_width_request(520);
     card.set_halign(gtk::Align::Start);
-    let current = label("Ngưỡng hiện tại: …", "qk-tile-value");
+    let current = label(tr!("Current limit: …"), "qk-tile-value");
     current.set_halign(gtk::Align::Start);
     card.append(&current);
     let scale = gtk::Scale::with_range(
@@ -32,15 +33,15 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         scale.add_mark(m, gtk::PositionType::Bottom, Some(&format!("{m:.0}")));
     }
     card.append(&scale);
-    let pending = label("Sẽ đặt: 80%", "qk-dim");
+    let pending = label(tr!("Will set: 80%"), "qk-dim");
     pending.set_halign(gtk::Align::Start);
     scale.connect_value_changed({
         let pending = pending.clone();
-        move |s| pending.set_label(&format!("Sẽ đặt: {:.0}%", s.value()))
+        move |s| pending.set_label(&tr!("Will set: {}%", format!("{:.0}", s.value())))
     });
     card.append(&pending);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let apply = gtk::Button::with_label("Áp dụng");
+    let apply = gtk::Button::with_label(tr!("Apply"));
     apply.add_css_class("suggested-action");
     row.append(&apply);
     for p in [60u8, 80, 100] {
@@ -70,14 +71,14 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     let synced = Rc::new(Cell::new(false));
     let update = move |u: &Ui| match &u.ec {
         Some(Ok(e)) => {
-            current.set_label(&format!("Ngưỡng hiện tại: {}%", e.battery));
+            current.set_label(&tr!("Current limit: {}%", e.battery));
             // Đặt thanh trượt theo EC một lần, để không giành chuột của người dùng.
             if !synced.replace(true) {
                 scale.set_value(f64::from(e.battery));
             }
             note.set_label("");
         }
-        _ => note.set_label("Cần cài helper để đọc và đổi ngưỡng sạc (make install-helper)."),
+        _ => note.set_label(tr!("The helper is needed to read and change the charge limit (make install-helper).")),
     };
     PageUi {
         root: scrolled(&page),

@@ -1,5 +1,6 @@
+use qkit::tr;
 mod config;
-pub(crate) use config::{APP_ID, load, save};
+pub(crate) use config::{APP_ID, load, load_language, save, save_language};
 
 use crate::{
     app::{
@@ -24,7 +25,7 @@ pub(crate) fn open(ui: &Shared) {
     let w = gtk::Window::builder()
         .application(&u.app)
         .transient_for(parent)
-        .title("QKit settings")
+        .title(tr!("QKit settings"))
         .modal(true)
         .default_width(420)
         .resizable(false)
@@ -33,17 +34,17 @@ pub(crate) fn open(ui: &Shared) {
     drop(u);
     let content = column(16);
     content.add_css_class("app-content");
-    content.append(&label("Make time for yourself", "title"));
+    content.append(&label(tr!("Make time for yourself"), "title"));
     let grid = gtk::Grid::builder()
         .column_spacing(20)
         .row_spacing(12)
         .build();
     let mut spins = vec![];
     for (i, (text, value, maximum)) in [
-        ("Focus (minutes)", settings.focus_minutes, 180),
-        ("Short break (minutes)", settings.short_break_minutes, 180),
-        ("Long break (minutes)", settings.long_break_minutes, 180),
-        ("Focus sessions per long break", settings.sessions, 12),
+        (tr!("Focus (minutes)"), settings.focus_minutes, 180),
+        (tr!("Short break (minutes)"), settings.short_break_minutes, 180),
+        (tr!("Long break (minutes)"), settings.long_break_minutes, 180),
+        (tr!("Focus sessions per long break"), settings.sessions, 12),
     ]
     .into_iter()
     .enumerate()
@@ -60,13 +61,13 @@ pub(crate) fn open(ui: &Shared) {
         spins.push(spin);
     }
     content.append(&grid);
-    let overlay = gtk::CheckButton::with_label("Full-screen reminders during breaks");
+    let overlay = gtk::CheckButton::with_label(tr!("Full-screen reminders during breaks"));
     overlay.set_active(settings.break_overlay);
-    let login = gtk::CheckButton::with_label("Launch at login");
+    let login = gtk::CheckButton::with_label(tr!("Launch at login"));
     login.set_active(settings.launch_on_login);
     content.append(&overlay);
     content.append(&login);
-    let shortcut = gtk::Button::with_label("Screenshot shortcut…");
+    let shortcut = gtk::Button::with_label(tr!("Screenshot shortcut…"));
     let parent = w.downgrade();
     shortcut.connect_clicked(move |_| {
         if let Some(w) = parent.upgrade() {
@@ -75,7 +76,7 @@ pub(crate) fn open(ui: &Shared) {
     });
     content.append(&shortcut);
     let hint = label(
-        "Active and paused sessions keep their remaining time.",
+        tr!("Active and paused sessions keep their remaining time."),
         "caption",
     );
     hint.set_wrap(true);
@@ -85,8 +86,8 @@ pub(crate) fn open(ui: &Shared) {
     content.append(&error);
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     buttons.set_halign(gtk::Align::End);
-    let cancel = gtk::Button::with_label("Cancel");
-    let save = gtk::Button::with_label("Save settings");
+    let cancel = gtk::Button::with_label(tr!("Cancel"));
+    let save = gtk::Button::with_label(tr!("Save settings"));
     save.add_css_class("suggested-action");
     buttons.append(&cancel);
     buttons.append(&save);
@@ -126,7 +127,7 @@ pub(crate) fn open(ui: &Shared) {
                 u.timer
                     .apply_settings(settings)
                     .expect("validated settings");
-                u.set_status("Settings saved");
+                u.set_status(tr!("Settings saved"));
             }
             crate::app::refresh(&ui);
         }

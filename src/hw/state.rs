@@ -57,12 +57,12 @@ impl State {
         }
     }
     pub fn save(&self, dir: &Path) -> Result<(), String> {
-        fs::create_dir_all(dir).map_err(|e| format!("không tạo được {}: {e}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         let tmp = dir.join(".state.json.tmp");
         let json = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         fs::write(&tmp, json)
             .and_then(|()| fs::rename(&tmp, dir.join("state.json")))
-            .map_err(|e| format!("không lưu được state: {e}"))
+            .map_err(|e| format!("cannot save state: {e}"))
     }
 }
 

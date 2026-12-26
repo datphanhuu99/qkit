@@ -63,7 +63,7 @@ fn serve(stream: UnixStream, config: &str, ctx: &Ctx) {
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let uid = peer_uid(&stream);
     let reply = if uid.is_none_or(|u| !allowed_uids(config).contains(&u)) {
-        Response::Error("không được phép".into())
+        Response::Error("not allowed".into())
     } else {
         let mut line = String::new();
         match BufReader::new((&stream).take(MAX_LINE)).read_line(&mut line) {
@@ -72,9 +72,9 @@ fn serve(stream: UnixStream, config: &str, ctx: &Ctx) {
                     let name = uid.and_then(user_name);
                     hw::execute(ctx, r, name.as_deref().zip(uid))
                 },
-                Err(_) => Response::Error("lệnh không hợp lệ".into()),
+                Err(_) => Response::Error("invalid command".into()),
             },
-            _ => Response::Error("không đọc được lệnh".into()),
+            _ => Response::Error("cannot read the command".into()),
         }
     };
     if let Ok(mut out) = serde_json::to_vec(&reply) {

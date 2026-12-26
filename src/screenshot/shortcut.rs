@@ -1,3 +1,4 @@
+use qkit::tr;
 use crate::app::widgets::{column, label};
 use gtk::{gdk, gio, glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
@@ -45,7 +46,7 @@ impl Shortcuts {
                 if gtk::accelerator_parse(other.string("binding"))
                     == gtk::accelerator_parse(binding)
                 {
-                    return Err(format!(
+                    return Err(tr!(
                         "Already assigned to {}. Choose another shortcut.",
                         other.string("name")
                     )
@@ -55,7 +56,7 @@ impl Shortcuts {
             let exe = glib::shell_quote(std::env::current_exe()?);
             let command = format!(
                 "{} --screenshot",
-                exe.to_str().ok_or("Invalid executable path")?
+                exe.to_str().ok_or(tr!("Invalid executable path"))?
             );
             self.capture.set_string("name", "QKit screenshot")?;
             self.capture.set_string("command", &command)?;
@@ -97,17 +98,17 @@ pub fn open(app: &gtk::Application, parent: Option<&gtk::Window>) {
     window.set_child(Some(&content));
     let Some(settings) = Shortcuts::load() else {
         content.append(&gtk::Label::new(Some(
-            "Set a desktop shortcut for qkit --screenshot in your system settings.",
+            tr!("Set a desktop shortcut for qkit --screenshot in your system settings."),
         )));
         window.present();
         return;
     };
     let hint = gtk::Label::new(Some(
-        "Press a key combination to capture from anywhere.\nUse Ctrl, Alt or Super with another key.",
+        tr!("Press a key combination to capture from anywhere.\nUse Ctrl, Alt or Super with another key."),
     ));
     content.append(&hint);
     let current = settings.current();
-    let display = label("No shortcut", "phase");
+    let display = label(tr!("No shortcut"), "phase");
     if let Some((key, mods)) = current.as_deref().and_then(gtk::accelerator_parse) {
         display.set_text(&gtk::accelerator_get_label(key, mods));
     }
@@ -117,10 +118,10 @@ pub fn open(app: &gtk::Application, parent: Option<&gtk::Window>) {
     error.set_max_width_chars(44);
     content.append(&error);
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let clear = gtk::Button::with_label("Clear");
+    let clear = gtk::Button::with_label(tr!("Clear"));
     clear.set_sensitive(current.is_some());
-    let cancel = gtk::Button::with_label("Cancel");
-    let save = gtk::Button::with_label("Save shortcut");
+    let cancel = gtk::Button::with_label(tr!("Cancel"));
+    let save = gtk::Button::with_label(tr!("Save shortcut"));
     save.add_css_class("suggested-action");
     save.set_sensitive(false);
     for b in [&clear, &cancel, &save] {
@@ -134,7 +135,7 @@ pub fn open(app: &gtk::Application, parent: Option<&gtk::Window>) {
     let message = error.clone();
     clear.connect_clicked(move |b| {
         choice.take();
-        label.set_text("No shortcut");
+        label.set_text(tr!("No shortcut"));
         message.set_text("");
         b.set_sensitive(false);
         apply.set_sensitive(true);

@@ -1,4 +1,5 @@
 //! YouTube qua yt-dlp. KHÔNG tự tải/cập nhật gì: chỉ khi người dùng bấm, và luôn kiểm SHA-256.
+use crate::tr;
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
@@ -12,7 +13,9 @@ const ASSET: &str = "yt-dlp_linux";
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Một playlist tối đa chừng này bài cho nhẹ.
 pub const PLAYLIST_LIMIT: u32 = 200;
-pub const NEEDS_YTDLP: &str = "Cần yt-dlp để phát YouTube: bấm \"Tải yt-dlp\" trong trang Nhạc";
+pub fn needs_ytdlp() -> &'static str {
+    tr!("yt-dlp is needed to play YouTube: click \"Download yt-dlp\" on the Music page")
+}
 
 pub fn host_of(url: &str) -> String {
     let rest = url
@@ -61,7 +64,7 @@ pub fn playlist_args(url: &str) -> Vec<String> {
 /// (tiêu đề, link) từ `yt-dlp --flat-playlist -J`; video riêng tư/đã xoá bị bỏ.
 pub fn parse_playlist(json: &str) -> Result<Vec<(String, String)>, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-    let entries = v["entries"].as_array().ok_or("không phải playlist")?;
+    let entries = v["entries"].as_array().ok_or(tr!("not a playlist"))?;
     let tracks: Vec<(String, String)> = entries
         .iter()
         .filter_map(|e| {
@@ -83,7 +86,7 @@ pub fn parse_playlist(json: &str) -> Result<Vec<(String, String)>, String> {
         })
         .collect();
     if tracks.is_empty() {
-        Err("playlist không có video phát được".into())
+        Err(tr!("playlist has no playable video").into())
     } else {
         Ok(tracks)
     }
@@ -126,7 +129,7 @@ pub fn find_ytdlp() -> Option<PathBuf> {
     find_in_path("yt-dlp").or_else(|| managed_path().filter(|p| is_executable(p)))
 }
 pub fn require_ytdlp(found: Option<PathBuf>) -> Result<PathBuf, String> {
-    found.ok_or_else(|| NEEDS_YTDLP.into())
+    found.ok_or_else(|| needs_ytdlp().into())
 }
 
 pub fn run(program: &OsStr, args: &[String], timeout: Duration) -> Result<String, String> {
@@ -138,7 +141,7 @@ pub fn run(program: &OsStr, args: &[String], timeout: Duration) -> Result<String
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let mut out = child.stdout.take().ok_or("không có đầu ra")?;
+    let mut out = child.stdout.take().ok_or(tr!("no output"))?;
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = std::io::Read::read_to_string(&mut out, &mut s);
@@ -152,7 +155,7 @@ pub fn run(program: &OsStr, args: &[String], timeout: Duration) -> Result<String
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("quá thời gian".into());
+                return Err(tr!("timed out").into());
             }
         }
     };
@@ -160,15 +163,15 @@ pub fn run(program: &OsStr, args: &[String], timeout: Duration) -> Result<String
     if status.success() {
         Ok(text)
     } else {
-        Err(format!("thoát với mã {status}"))
+        Err(tr!("exited with code {}", status))
     }
 }
 
 /// Link YouTube -> link media trực tiếp (+ cờ livestream). Chạy ở luồng nền.
 pub fn resolve(ytdlp: &Path, url: &str) -> Result<(String, bool), String> {
     let out = run(ytdlp.as_os_str(), &resolve_args(url), RESOLVE_TIMEOUT)
-        .map_err(|e| format!("yt-dlp lỗi: {e}"))?;
-    parse_resolved(&out).ok_or_else(|| "yt-dlp không trả về luồng nào".into())
+        .map_err(|e| tr!("yt-dlp error: {}", e))?;
+    parse_resolved(&out).ok_or_else(|| tr!("yt-dlp returned no stream").into())
 }
 pub fn fetch_title(ytdlp: &Path, url: &str) -> Option<String> {
     run(ytdlp.as_os_str(), &title_args(url), RESOLVE_TIMEOUT)
@@ -178,7 +181,7 @@ pub fn fetch_title(ytdlp: &Path, url: &str) -> Option<String> {
 }
 pub fn list_playlist(ytdlp: &Path, url: &str) -> Result<Vec<(String, String)>, String> {
     let out = run(ytdlp.as_os_str(), &playlist_args(url), RESOLVE_TIMEOUT)
-        .map_err(|e| format!("yt-dlp lỗi: {e}"))?;
+        .map_err(|e| tr!("yt-dlp error: {}", e))?;
     parse_playlist(&out)
 }
 
@@ -217,23 +220,23 @@ fn sha256_of(path: &Path) -> Result<String, String> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .map_err(|e| format!("cần sha256sum: {e}"))?;
+        .map_err(|e| tr!("sha256sum is needed: {}", e))?;
     let text = String::from_utf8_lossy(&out.stdout);
     let hash = text.split_whitespace().next().unwrap_or("");
     if out.status.success() && hash.len() == 64 {
         Ok(hash.to_ascii_lowercase())
     } else {
-        Err("sha256sum lỗi".into())
+        Err(tr!("sha256sum failed").into())
     }
 }
 
 /// Kiểm file theo checksum đã công bố; lệch thì không cài gì.
 pub fn verify(file: &Path, sums: &str, name: &str) -> Result<(), String> {
-    let want = parse_sums(sums, name).ok_or("không có checksum cho yt-dlp")?;
+    let want = parse_sums(sums, name).ok_or(tr!("no checksum for yt-dlp"))?;
     if sha256_of(file)? == want {
         Ok(())
     } else {
-        Err("checksum không khớp: đã huỷ bản tải".into())
+        Err(tr!("checksum mismatch: download discarded").into())
     }
 }
 
@@ -246,24 +249,24 @@ fn fetch(url: &str, dest: &Path) -> Result<(), String> {
     } else if find_in_path("wget").is_some() {
         run(OsStr::new("wget"), &["-q", "-O", &dest_arg, url].map(String::from), limit).map(drop)
     } else {
-        Err("cần curl hoặc wget".into())
+        Err(tr!("curl or wget is needed").into())
     }
 }
 
 /// Tải và cài yt-dlp. CHỈ gọi sau yêu cầu rõ ràng của người dùng.
 pub fn install_managed() -> Result<(), String> {
-    install_from(YTDLP_URL, SUMS_URL, &managed_path().ok_or("không có thư mục dữ liệu")?)
+    install_from(YTDLP_URL, SUMS_URL, &managed_path().ok_or(tr!("no data directory"))?)
 }
 
 pub fn install_from(bin_url: &str, sums_url: &str, dest: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    let dir = dest.parent().ok_or("đường dẫn sai")?;
+    let dir = dest.parent().ok_or(tr!("invalid path"))?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     // Thư mục tạm bị xoá ở mọi đường thoát, kể cả khi checksum sai.
     let tmp = tempfile::tempdir_in(dir).map_err(|e| e.to_string())?;
     let (bin, sums) = (tmp.path().join(ASSET), tmp.path().join("sums"));
-    fetch(sums_url, &sums).map_err(|e| format!("không tải được checksum: {e}"))?;
-    fetch(bin_url, &bin).map_err(|e| format!("không tải được yt-dlp: {e}"))?;
+    fetch(sums_url, &sums).map_err(|e| tr!("cannot download checksum: {}", e))?;
+    fetch(bin_url, &bin).map_err(|e| tr!("cannot download yt-dlp: {}", e))?;
     let text = std::fs::read_to_string(&sums).map_err(|e| e.to_string())?;
     verify(&bin, &text, ASSET)?;
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755))
@@ -272,7 +275,7 @@ pub fn install_from(bin_url: &str, sums_url: &str, dest: &Path) -> Result<(), St
 }
 
 pub fn remove_managed() -> Result<(), String> {
-    let path = managed_path().ok_or("không có thư mục dữ liệu")?;
+    let path = managed_path().ok_or(tr!("no data directory"))?;
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -362,12 +365,12 @@ mod tests {
         let good = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03";
         assert!(verify(&f, &format!("{good}  f"), "f").is_ok());
         let bad = format!("{}  f", "0".repeat(64));
-        assert!(verify(&f, &bad, "f").unwrap_err().contains("không khớp"));
+        assert!(verify(&f, &bad, "f").unwrap_err().contains("mismatch"));
         assert!(verify(&f, "", "f").is_err());
     }
     #[test]
     fn missing_ytdlp_never_downloads() {
-        assert_eq!(require_ytdlp(None), Err(NEEDS_YTDLP.to_string()));
+        assert_eq!(require_ytdlp(None), Err(needs_ytdlp().to_string()));
         assert_eq!(require_ytdlp(Some("/x".into())), Ok(PathBuf::from("/x")));
     }
     #[test]

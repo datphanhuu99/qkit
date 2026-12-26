@@ -9,6 +9,7 @@ Rust + GTK4, tray (ksni, feature `ayatana` để hiện chữ cạnh icon). Plan
 - `scripts/install.py` cài app user; `make install-helper` / `make uninstall-helper` cài/gỡ helper (sudo)
 
 Cargo máy (1.75) không build được edition 2024 → dùng container `scripts/dbuild.sh` (lần đầu: `docker build -t qkit-builder -f scripts/Dockerfile.builder scripts`).
+- `src/i18n/`: giao diện mặc định tiếng Anh; chữ nguồn tiếng Anh là khoá, bảng `vi.rs` dịch sang tiếng Việt (`tr!("text")`, `tr!("a {} b", x)`). Mọi chữ hiển thị mới phải bọc `tr!` + thêm dòng vào `vi.rs`. Ngôn ngữ lưu ở `~/.config/qkit/language`, đọc lúc khởi động (đổi cần khởi động lại). Chữ trả về từ helper root (`hw/`) luôn tiếng Anh.
 
 ## Build
 ```

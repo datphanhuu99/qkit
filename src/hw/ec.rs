@@ -40,14 +40,14 @@ pub const SAFE_SIXTH: u8 = 40;
 /// Kiểm một đường cong 7 điểm có an toàn không.
 pub fn curve_safe(points: &[u8]) -> Result<(), String> {
     if points.len() != 7 {
-        return Err("đường cong phải có 7 điểm".into());
+        return Err("the curve must have 7 points".into());
     }
     if points.windows(2).any(|w| w[1] < w[0]) {
-        return Err("đường cong phải tăng dần theo nhiệt độ".into());
+        return Err("the curve must rise with temperature".into());
     }
     if points[6] < SAFE_LAST || points[5] < SAFE_SIXTH {
         return Err(format!(
-            "quạt quá thấp ở nhiệt cao (điểm cuối cần >= {SAFE_LAST}%, điểm 6 >= {SAFE_SIXTH}%)"
+            "fan too low at high temperature (last point needs >= {SAFE_LAST}%, point 6 >= {SAFE_SIXTH}%)"
         ));
     }
     Ok(())
@@ -56,13 +56,13 @@ pub fn curve_safe(points: &[u8]) -> Result<(), String> {
 /// Kiểm 15 giá trị [mode, 7 CPU, 7 GPU]: mode hợp lệ, mỗi điểm 0..=100, và an toàn khi Advanced.
 pub fn validate(values: &[u8]) -> Result<(), String> {
     if values.len() != 15 {
-        return Err("cần đúng 15 giá trị".into());
+        return Err("exactly 15 values are required".into());
     }
     if !MODES.contains(&values[0]) {
-        return Err(format!("mode quạt không hợp lệ: {}", values[0]));
+        return Err(format!("invalid fan mode: {}", values[0]));
     }
     if let Some(v) = values[1..].iter().find(|v| **v > 100) {
-        return Err(format!("tốc độ quạt phải 0..100%, nhận {v}"));
+        return Err(format!("fan speed must be 0..100%, got {v}"));
     }
     if values[0] == ADVANCED {
         curve_safe(&values[1..8]).map_err(|e| format!("CPU: {e}"))?;
@@ -154,12 +154,12 @@ impl<'a> Ec<'a> {
     pub fn set_battery(&self, percent: u8) -> Result<(), String> {
         if !(BATTERY_MIN..=BATTERY_MAX).contains(&percent) {
             return Err(format!(
-                "ngưỡng sạc phải {BATTERY_MIN}..{BATTERY_MAX}%, nhận {percent}"
+                "charge limit must be {BATTERY_MIN}..{BATTERY_MAX}%, got {percent}"
             ));
         }
         self.write_at(BATTERY, &[percent + 128])?;
         if self.read()?.battery != percent {
-            return Err("ghi ngưỡng sạc xong nhưng đọc lại không khớp".into());
+            return Err("charge limit written but read-back does not match".into());
         }
         Ok(())
     }
@@ -211,7 +211,7 @@ mod tests {
                 || (138..145).contains(&i)
         };
         for (i, (a, b)) in before.iter().zip(&after).enumerate() {
-            assert!(a == b || allowed(i), "ghi ngoài offset cho phép: {i:#x}");
+            assert!(a == b || allowed(i), "write outside allowed offsets: {i:#x}");
         }
         assert_eq!(after[BATTERY as usize], 208);
         assert_eq!(&after[114..121], &v[1..8]);

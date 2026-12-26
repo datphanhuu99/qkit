@@ -7,6 +7,7 @@ use std::{
 
 pub const APP_ID: &str = "io.github.qkit.QKit";
 const SETTINGS: &str = "qkit/settings.json";
+const LANGUAGE: &str = "qkit/language";
 
 fn config_root() -> Result<PathBuf, String> {
     dirs::config_dir().ok_or_else(|| "Cannot locate your configuration directory".to_string())
@@ -38,6 +39,19 @@ fn load_from(root: &Path) -> Result<Settings, String> {
         Err(e) => Err(format!("Cannot read {}: {e}", path.display())),
     }
 }
+/// Saved UI language (`en` by default); read once at startup.
+pub fn load_language() -> qkit::i18n::Lang {
+    config_root()
+        .ok()
+        .and_then(|root| fs::read_to_string(root.join(LANGUAGE)).ok())
+        .map_or(qkit::i18n::Lang::En, |code| qkit::i18n::Lang::from_code(&code))
+}
+
+pub fn save_language(lang: qkit::i18n::Lang) -> Result<(), String> {
+    let path = config_root()?.join(LANGUAGE);
+    atomic_write(&path, lang.code().as_bytes()).map_err(|e| format!("Cannot save language: {e}"))
+}
+
 fn atomic_write(path: &Path, contents: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()

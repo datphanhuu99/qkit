@@ -98,18 +98,18 @@ impl Runner {
         if self.dry_run {
             return Ok(());
         }
-        let (prog, rest) = args.split_first().ok_or("lệnh rỗng")?;
+        let (prog, rest) = args.split_first().ok_or("empty command")?;
         let status = Command::new(prog)
             .args(rest)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .map_err(|e| format!("không chạy được {prog}: {e}"))?;
+            .map_err(|e| format!("cannot run {prog}: {e}"))?;
         if status.success() {
             Ok(())
         } else {
-            Err(format!("{prog} khởi động lỗi ({status})"))
+            Err(format!("{prog} failed to start ({status})"))
         }
     }
     /// Lệnh chỉ đọc: luôn chạy thật trừ dry-run (khi đó trả về `canned`).
@@ -125,7 +125,7 @@ impl Runner {
         if self.dry_run {
             return Ok(());
         }
-        fs::write(self.path(abs), format!("{value}\n")).map_err(|e| format!("không ghi được {abs}: {e}"))
+        fs::write(self.path(abs), format!("{value}\n")).map_err(|e| format!("cannot write {abs}: {e}"))
     }
     /// Gửi SIGTERM nếu tiến trình đúng tên (tránh giết nhầm PID tái sử dụng).
     pub fn stop_pid(&mut self, pid: Option<u32>, name: &str) {
@@ -150,17 +150,17 @@ pub fn comm(pid: u32) -> Option<String> {
 
 fn exec(args: &[&str], check: bool, timeout: Duration) -> Result<String, String> {
     use std::io::Read;
-    let (prog, rest) = args.split_first().ok_or("lệnh rỗng")?;
+    let (prog, rest) = args.split_first().ok_or("empty command")?;
     let mut child = Command::new(prog)
         .args(rest)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("không chạy được {prog}: {e}"))?;
+        .map_err(|e| format!("cannot run {prog}: {e}"))?;
     // Đọc song song để lệnh in nhiều (iptables-save) không kẹt vì đầy pipe.
-    let mut out = child.stdout.take().ok_or("không có stdout")?;
-    let mut err = child.stderr.take().ok_or("không có stderr")?;
+    let mut out = child.stdout.take().ok_or("no stdout")?;
+    let mut err = child.stderr.take().ok_or("no stderr")?;
     let t_out = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = out.read_to_string(&mut s);
@@ -179,7 +179,7 @@ fn exec(args: &[&str], check: bool, timeout: Duration) -> Result<String, String>
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{prog}: quá thời gian"));
+                return Err(format!("{prog}: timed out"));
             }
         }
     };
@@ -188,7 +188,7 @@ fn exec(args: &[&str], check: bool, timeout: Duration) -> Result<String, String>
         let detail = [stderr.trim(), stdout.trim()]
             .into_iter()
             .find(|s| !s.is_empty())
-            .unwrap_or("lệnh lỗi");
+            .unwrap_or("command failed");
         return Err(format!("{}: {detail}", args.join(" ")));
     }
     Ok(stdout)

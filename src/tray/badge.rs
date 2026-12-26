@@ -1,5 +1,6 @@
 //! Các icon phụ trên thanh trên (🌡 số liệu, ⚡ power, [Q] mở QKit, ...) tạo từ cùng một tiến trình.
 //! `Hub` giữ các icon đang hiện: tạo khi cần, tắt khi không còn lý do hiện, chỉ cập nhật khi đổi.
+use qkit::tr;
 use super::{Command, Page, icon};
 use futures_channel::mpsc::UnboundedSender;
 use ksni::{
@@ -145,7 +146,7 @@ impl ksni::Tray for Badge {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let mut items: Vec<MenuItem<Self>> = vec![
             StandardItem {
-                label: "Mở QKit".into(),
+                label: tr!("Open QKit").into(),
                 activate: Box::new(|t: &mut Self| t.show()),
                 ..Default::default()
             }
@@ -225,7 +226,7 @@ impl Hub {
             })
             .assume_sni_available(true)
             .spawn()
-            .map_err(|e| eprintln!("qkit: không tạo được icon {kind:?}: {e}"))
+            .map_err(|e| eprintln!("qkit: cannot create icon {kind:?}: {e}"))
             {
                 self.handles.insert(kind, h);
             }

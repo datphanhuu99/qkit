@@ -1,5 +1,6 @@
 //! Vòng đo: ~2s/lần khi cửa sổ đóng, 1s/lần khi mở. Đọc /proc,/sys trực tiếp, không spawn tiến trình mỗi tick.
 //! Cập nhật icon thanh trên, cảnh báo nhiệt và trang trong cửa sổ.
+use qkit::tr;
 use super::{Shared, Ui, music::PlayState};
 use crate::tray::{
     Action, BadgeKind, BadgeView, Command,
@@ -46,7 +47,7 @@ impl Ui {
 
     fn music_view(&self) -> BadgeView {
         let m = &self.music;
-        let tip = "Nhấp giữa: phát/tạm dừng · cuộn: âm lượng · nhấp trái: menu".to_string();
+        let tip = tr!("Middle-click: play/pause · scroll: volume · left-click: menu").to_string();
         if m.list.is_empty() {
             return BadgeView::default();
         }
@@ -73,35 +74,35 @@ impl Ui {
             tip,
             dim: !m.active(),
             info: vec![if m.active() {
-                format!("{}: {title}", if playing { "Đang phát" } else { "Tạm dừng" })
+                format!("{}: {title}", if playing { tr!("Playing") } else { tr!("Paused") })
             } else {
-                format!("Chưa phát · âm lượng {}%", m.volume)
+                tr!("Not playing · volume {}%", m.volume)
             }],
             actions: vec![
-                act(if playing { "Tạm dừng" } else { "Phát" }, Command::MusicToggle),
-                act("Bài kế", Command::MusicNext),
-                act("Bài trước", Command::MusicPrev),
+                act(if playing { tr!("Pause") } else { tr!("Play") }, Command::MusicToggle),
+                act(tr!("Next"), Command::MusicNext),
+                act(tr!("Previous"), Command::MusicPrev),
                 Action {
-                    label: "Tắt tiếng".into(),
+                    label: tr!("Mute").into(),
                     command: Command::MusicMute,
                     checked: Some(m.muted),
                 },
-                act("Dừng", Command::MusicStop),
+                act(tr!("Stop"), Command::MusicStop),
             ],
             alert: false,
         }
     }
 
     fn hotspot_view(&self) -> BadgeView {
-        let tip = "Nhấp giữa: bật/tắt hotspot (profile gần nhất) · nhấp trái: menu".to_string();
+        let tip = tr!("Middle-click: toggle hotspot (last profile) · left-click: menu").to_string();
         let Some(h) = self.hotspot.as_ref().filter(|h| h.active) else {
             return BadgeView {
                 visible: self.prefs.hotspot,
                 tip,
                 dim: true,
-                info: vec!["Hotspot đang tắt".into()],
+                info: vec![tr!("Hotspot is off").into()],
                 actions: vec![Action {
-                    label: "Bật hotspot".into(),
+                    label: tr!("Turn on hotspot").into(),
                     command: Command::HotspotToggle,
                     checked: None,
                 }],
@@ -109,8 +110,8 @@ impl Ui {
             };
         };
         let mut info = vec![
-            format!("Đang phát \"{}\" (profile {})", h.ssid, h.profile),
-            format!("Thiết bị: {}", h.clients.len()),
+            tr!("Broadcasting \"{}\" (profile {})", h.ssid, h.profile),
+            tr!("Devices: {}", h.clients.len()),
         ];
         info.extend(h.clients.iter().map(|c| {
             format!(
@@ -126,7 +127,7 @@ impl Ui {
             tip,
             info,
             actions: vec![Action {
-                label: "Tắt hotspot".into(),
+                label: tr!("Turn off hotspot").into(),
                 command: Command::HotspotOff,
                 checked: None,
             }],
@@ -145,20 +146,20 @@ impl Ui {
         let mut v = BadgeView {
             visible: p.fan,
             guide: "100° Performance".into(),
-            tip: "Cuộn: đổi profile quạt · nhấp giữa: Cooler Boost · nhấp trái: menu".into(),
+            tip: tr!("Scroll: switch fan profile · middle-click: Cooler Boost · left-click: menu").into(),
             alert: self.alert.active,
             label: temp.trim_end().to_string(),
             info: vec![
-                format!("Nhiệt CPU: {}", s.temp.map_or("?".into(), |c| format!("{c}°C"))),
+                tr!("CPU temp: {}", s.temp.map_or("?".into(), |c| format!("{c}°C"))),
                 format!("CPU: {}", s.cpu.map_or("?".into(), |c| format!("{c}%"))),
             ],
             ..BadgeView::default()
         };
         if self.alert.active {
-            v.info.insert(0, format!("Nóng! Từ {}°C", p.alert_temp));
+            v.info.insert(0, tr!("Hot! From {}°C", p.alert_temp));
         }
         let Some(Ok(ec)) = &self.ec else {
-            v.info.push("Quạt: cần helper (make install-helper)".into());
+            v.info.push(tr!("Fan: helper needed (make install-helper)").into());
             return v;
         };
         let active = self.active_profile();
@@ -171,8 +172,8 @@ impl Ui {
             None => name.clone(),
         };
         v.label = format!("{temp}{shown}");
-        v.info.push(format!("Profile: {name}"));
-        v.info.push(format!("Quạt: CPU {} · GPU {} v/p", ec.cpu_rpm, ec.gpu_rpm));
+        v.info.push(tr!("Profile: {}", name));
+        v.info.push(tr!("Fan: CPU {} · GPU {} rpm", ec.cpu_rpm, ec.gpu_rpm));
         for (i, p) in self.fans.profiles.iter().enumerate() {
             v.actions.push(Action {
                 label: p.name.clone(),
@@ -192,11 +193,11 @@ impl Ui {
         let mut v = BadgeView {
             visible: self.prefs.power,
             guide: "Perf …".into(),
-            tip: "Cuộn hoặc nhấp giữa: đổi Eco/Balanced/Performance · nhấp trái: menu".into(),
+            tip: tr!("Scroll or middle-click: switch Eco/Balanced/Performance · left-click: menu").into(),
             ..BadgeView::default()
         };
         let Some(ps) = &self.power else {
-            v.info = vec!["Cần helper (make install-helper)".into()];
+            v.info = vec![tr!("Helper needed (make install-helper)").into()];
             return v;
         };
         let mode_name = |m: PowerMode| match m {
@@ -209,18 +210,18 @@ impl Ui {
             None => ps.mode.map_or(String::new(), |m| mode_name(m).into()),
         };
         v.info = vec![
-            format!("Chế độ: {}", ps.mode.map_or("chưa chọn", |m| power_title(m))),
+            tr!("Mode: {}", ps.mode.map_or(tr!("not selected"), |m| power_title(m))),
             format!("GPU: {}", ps.gpu_active.map_or("?", gpu_title)),
         ];
         if ps.gpu.is_some() && ps.gpu != ps.gpu_active {
-            v.info.push(format!(
-                "Đã chọn {}: đăng xuất để áp dụng",
+            v.info.push(tr!(
+                "{} selected: log out to apply",
                 ps.gpu.map_or("?", gpu_title)
             ));
         }
         for m in [PowerMode::Eco, PowerMode::Balanced, PowerMode::Performance] {
             v.actions.push(Action {
-                label: format!("Chế độ {}", power_title(m)),
+                label: tr!("{} mode", power_title(m)),
                 command: Command::Power(m),
                 checked: Some(ps.mode == Some(m)),
             });
@@ -238,8 +239,8 @@ impl Ui {
     pub(crate) fn sync_hub(&mut self) {
         let p = self.prefs;
         let helper = match &self.helper {
-            Some(v) => format!("Helper: v{v} đang chạy"),
-            None => "Helper: chưa cài (make install-helper)".into(),
+            Some(v) => tr!("Helper: v{} running", v),
+            None => tr!("Helper: not installed (make install-helper)").into(),
         };
         let wanted = [
             (BadgeKind::Power, self.power_view()),
@@ -250,7 +251,7 @@ impl Ui {
                 BadgeKind::Launcher,
                 BadgeView {
                     visible: p.launcher,
-                    tip: "Nhấp giữa hoặc nhấp trái > Mở QKit: mở cửa sổ".into(),
+                    tip: tr!("Middle-click, or left-click > Open QKit: open the window").into(),
                     info: vec![helper],
                     ..BadgeView::default()
                 },
@@ -262,11 +263,11 @@ impl Ui {
 
 fn raise_alert(ui: &Shared, temp: u32, boost: bool) {
     let u = ui.borrow();
-    let n = gio::Notification::new("QKit: máy đang nóng");
+    let n = gio::Notification::new(tr!("QKit: the computer is hot"));
     n.set_body(Some(&format!(
         "CPU {temp}°C.{}",
         if boost {
-            " Đã thử bật Cooler Boost."
+            tr!(" Tried turning on Cooler Boost.")
         } else {
             ""
         }
@@ -333,7 +334,7 @@ fn fetch_ec(ui: &Shared) {
             query::<EcStatus>(&Request::Sensors, Duration::from_millis(800))
         })
         .await
-        .unwrap_or_else(|_| Err("đọc EC lỗi".into()));
+        .unwrap_or_else(|_| Err(tr!("EC read failed").into()));
         if let Some(ui) = weak.upgrade()
             && let Ok(mut u) = ui.try_borrow_mut()
         {
@@ -421,8 +422,8 @@ pub(crate) fn tick(ui: &Shared) {
 pub(crate) fn power_title(m: PowerMode) -> &'static str {
     match m {
         PowerMode::Eco => "Eco",
-        PowerMode::Balanced => "Cân bằng",
-        PowerMode::Performance => "Hiệu năng",
+        PowerMode::Balanced => tr!("Balanced"),
+        PowerMode::Performance => tr!("Performance"),
     }
 }
 pub(crate) fn gpu_title(g: GpuMode) -> &'static str {

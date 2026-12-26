@@ -1,3 +1,4 @@
+use qkit::tr;
 mod export;
 mod preview;
 
@@ -366,7 +367,7 @@ impl Editor {
 pub fn open(app: &gtk::Application, image: Pixbuf) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Screenshot")
+        .title(tr!("Screenshot"))
         .default_width(1050)
         .default_height(720)
         .build();
@@ -382,7 +383,7 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
     area.set_cursor_from_name(Some("crosshair"));
     layout.append(&area);
     let status = gtk::Label::new(Some(
-        "Drag to crop  ·  Ctrl+Z Undo  ·  Ctrl+Y Redo  ·  Ctrl+C Copy  ·  Ctrl+S Save  ·  Esc Close",
+        tr!("Drag to crop  ·  Ctrl+Z Undo  ·  Ctrl+Y Redo  ·  Ctrl+C Copy  ·  Ctrl+S Save  ·  Esc Close"),
     ));
     margins(&status, 10);
     status.set_wrap(true);
@@ -394,26 +395,26 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
     let mut tools: Vec<gtk::ToggleButton> = Vec::new();
     for (name, tool, hint) in [
         (
-            "Crop",
+            tr!("Crop"),
             Tool::Crop,
-            "Drag to select the area to copy or save",
+            tr!("Drag to select the area to copy or save"),
         ),
-        ("Pen", Tool::Pen, "Drag to draw freehand"),
+        (tr!("Pen"), Tool::Pen, tr!("Drag to draw freehand")),
         (
-            "Arrow",
+            tr!("Arrow"),
             Tool::Arrow,
-            "Drag toward the point you want to mark",
+            tr!("Drag toward the point you want to mark"),
         ),
-        ("Box", Tool::Box, "Drag to outline a rectangle"),
+        (tr!("Box"), Tool::Box, tr!("Drag to outline a rectangle")),
         (
-            "Cover",
+            tr!("Cover"),
             Tool::Cover,
-            "Drag to cover an area with the selected color",
+            tr!("Drag to cover an area with the selected color"),
         ),
         (
-            "Blur",
+            tr!("Blur"),
             Tool::Blur,
-            "Drag to blur an area. Use Cover for secrets.",
+            tr!("Drag to blur an area. Use Cover for secrets."),
         ),
     ] {
         let key = tools.len() + 1;
@@ -447,19 +448,19 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
         tools.push(button);
     }
     bar.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    color.set_tooltip_text(Some("Choose a color for Pen, Arrow, Box, and Cover"));
+    color.set_tooltip_text(Some(tr!("Choose a color for Pen, Arrow, Box, and Cover")));
     bar.append(&color);
-    let undo = action_button("edit-undo-symbolic", "Undo", "Ctrl+Z");
+    let undo = action_button("edit-undo-symbolic", tr!("Undo"), "Ctrl+Z");
     undo.set_sensitive(false);
     bar.append(&undo);
-    let redo = action_button("edit-redo-symbolic", "Redo", "Ctrl+Shift+Z or Ctrl+Y");
+    let redo = action_button("edit-redo-symbolic", tr!("Redo"), tr!("Ctrl+Shift+Z or Ctrl+Y"));
     redo.set_sensitive(false);
     bar.append(&redo);
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
     bar.append(&spacer);
-    let save = action_button("document-save-symbolic", "Save PNG…", "Ctrl+S");
-    let copy = action_button("edit-copy-symbolic", "Copy", "Ctrl+C");
+    let save = action_button("document-save-symbolic", tr!("Save PNG…"), "Ctrl+S");
+    let copy = action_button("edit-copy-symbolic", tr!("Copy"), "Ctrl+C");
     copy.add_css_class("suggested-action");
     bar.append(&save);
     bar.append(&copy);
@@ -521,8 +522,10 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
         }
         if update_status {
             let (_, _, w, h) = e.crop();
-            message.set_text(&format!(
-                "{w} × {h} px  ·  Ctrl+Z Undo  ·  Ctrl+Y Redo  ·  Ctrl+C Copy  ·  Ctrl+S Save  ·  Esc Close"
+            message.set_text(&tr!(
+                "{} × {} px  ·  Ctrl+Z Undo  ·  Ctrl+Y Redo  ·  Ctrl+C Copy  ·  Ctrl+S Save  ·  Esc Close",
+                w,
+                h
             ));
         }
         area.queue_draw();
@@ -567,14 +570,14 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
         let clipboard = button.clipboard();
         let button = button.downgrade();
         let message = message.clone();
-        message.set_text("Copying…");
+        message.set_text(tr!("Copying…"));
         let export = model.borrow().export_task();
         let dimensions = model.borrow().dimensions();
         glib::spawn_future_local(async move {
             match export.await {
                 Ok(image) => {
                     clipboard.set_texture(&gdk::Texture::for_pixbuf(&image));
-                    if message.text() == "Copying…" {
+                    if message.text() == tr!("Copying…") {
                         message.set_text(&dimensions);
                     }
                 }
@@ -591,11 +594,11 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
             return;
         };
         let chooser = gtk::FileChooserNative::new(
-            Some("Save screenshot"),
+            Some(tr!("Save screenshot")),
             Some(&window),
             gtk::FileChooserAction::Save,
-            Some("Save"),
-            Some("Cancel"),
+            Some(tr!("Save")),
+            Some(tr!("Cancel")),
         );
         chooser.set_current_name("Screenshot.png");
         chooser.set_modal(true);
@@ -607,7 +610,7 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
                 return;
             }
             let Some(file) = chooser.file().filter(|f| f.is_native()) else {
-                status.set_text("Choose a local file");
+                status.set_text(tr!("Choose a local file"));
                 return;
             };
             let export = {
@@ -615,7 +618,7 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
                     return;
                 };
                 button.set_sensitive(false);
-                status.set_text("Saving…");
+                status.set_text(tr!("Saving…"));
                 state.borrow().export_task()
             };
             let result = match export.await {
@@ -628,7 +631,7 @@ pub fn open(app: &gtk::Application, image: Pixbuf) {
             button.set_sensitive(true);
             if let Err(error) = result {
                 status.set_text(&error.to_string());
-            } else if status.text() == "Saving…" {
+            } else if status.text() == tr!("Saving…") {
                 status.set_text(&state.borrow().dimensions());
             }
         });

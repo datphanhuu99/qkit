@@ -1,4 +1,5 @@
 //! Cửa sổ chính QKit: thanh bên (dark) + các trang. Cũng là cửa sổ dự phòng khi thanh trên mất.
+use qkit::tr;
 use super::{
     Shared, dispatch,
     pages::{self, Update},
@@ -45,7 +46,7 @@ impl Fallback {
         list.set_selection_mode(gtk::SelectionMode::Single);
         list.set_vexpand(true);
         side.append(&list);
-        let quit = gtk::Button::with_label("Thoát QKit");
+        let quit = gtk::Button::with_label(tr!("Quit QKit"));
         quit.add_css_class("flat");
         side.append(&quit);
 
@@ -112,7 +113,7 @@ impl Fallback {
         });
         let this = Self {
             window,
-            panel: panel.expect("trang Pomodoro luôn có"),
+            panel: panel.expect("the Pomodoro page always exists"),
             banner,
             list,
             pages: Rc::new(updates),

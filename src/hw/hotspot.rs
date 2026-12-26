@@ -27,7 +27,7 @@ pub struct Subnet {
 }
 impl Subnet {
     pub fn parse(s: &str) -> Result<Self, String> {
-        let bad = || "subnet phải là mạng IPv4 hợp lệ (vd 10.42.0.0/24)".to_string();
+        let bad = || "subnet must be a valid IPv4 network (e.g. 10.42.0.0/24)".to_string();
         let (ip, p) = s.split_once('/').ok_or_else(bad)?;
         let ip: Ipv4Addr = ip.parse().map_err(|_| bad())?;
         let prefix: u8 = p.parse().map_err(|_| bad())?;
@@ -35,7 +35,7 @@ impl Subnet {
             return Err(bad());
         }
         if prefix > 30 {
-            return Err("subnet cần ít nhất hai địa chỉ dùng được".into());
+            return Err("subnet needs at least two usable addresses".into());
         }
         let mask = u32::MAX << (32 - prefix);
         Ok(Self {
@@ -74,37 +74,37 @@ fn is_mac(s: &str) -> bool {
 /// Kiểm hồ sơ; trả về bản chuẩn hoá (subnet về dạng mạng).
 pub fn validate(name: &str, p: &HotspotProfile) -> Result<HotspotProfile, String> {
     if !safe_name(name) {
-        return Err("tên profile chỉ gồm chữ, số, '.', '_' và '-'".into());
+        return Err("profile name may only contain letters, digits, '.', '_' and '-'".into());
     }
     for (what, v) in [
         ("upstream_interface", &p.upstream_interface),
         ("ap_interface", &p.ap_interface),
     ] {
         if !safe_name(v) {
-            return Err(format!("{what} không hợp lệ"));
+            return Err(format!("{what} is invalid"));
         }
     }
     if !(1..=32).contains(&p.ssid.len()) {
-        return Err("SSID phải 1-32 byte".into());
+        return Err("SSID must be 1-32 bytes".into());
     }
     if p.ssid.contains(['\n', '\r']) {
-        return Err("SSID không được có xuống dòng".into());
+        return Err("SSID must not contain a line break".into());
     }
     if !p.password.is_empty() {
         if !(8..=63).contains(&p.password.chars().count()) {
-            return Err("mật khẩu WPA2 phải 8-63 ký tự".into());
+            return Err("WPA2 password must be 8-63 characters".into());
         }
         if p.password.chars().any(|c| !(' '..='~').contains(&c)) {
-            return Err("mật khẩu chỉ gồm ký tự ASCII in được".into());
+            return Err("password may only contain printable ASCII characters".into());
         }
     }
     let channel_ok = match p.band.as_str() {
         "2.4" => (1..=14).contains(&p.channel),
         "5" => (36..=196).contains(&p.channel),
-        _ => return Err("băng tần phải là 2.4 hoặc 5".into()),
+        _ => return Err("band must be 2.4 or 5".into()),
     };
     if !channel_ok {
-        return Err(format!("kênh {} không hợp lệ cho băng {} GHz", p.channel, p.band));
+        return Err(format!("channel {} is invalid for the {} GHz band", p.channel, p.band));
     }
     let net = Subnet::parse(&p.subnet)?;
     for (mac, ip) in &p.static_leases {
@@ -115,7 +115,7 @@ pub fn validate(name: &str, p: &HotspotProfile) -> Result<HotspotProfile, String
             .parse()
             .map_err(|_| format!("static_leases: IPv4 sai {ip:?}"))?;
         if !net.contains_host(ip) {
-            return Err(format!("static_leases: {ip} nằm ngoài {}", net.network()));
+            return Err(format!("static_leases: {ip} is outside {}", net.network()));
         }
     }
     let mut out = p.clone();
@@ -134,7 +134,7 @@ pub fn dhcp_range(p: &HotspotProfile) -> Result<(String, String, String), String
     let n = Subnet::parse(&p.subnet)?;
     let hosts = n.usable();
     if hosts < 12 {
-        return Err("subnet cần ít nhất 12 địa chỉ dùng được".into());
+        return Err("subnet needs at least 12 usable addresses".into());
     }
     let start = n.host(9.min(hosts - 2));
     let end = n.host(249.min(hosts - 1));
@@ -362,7 +362,7 @@ impl Dirs {
         write_private(&self.state(), &serde_json::to_string(a).map_err(|e| e.to_string())?)
     }
     fn ensure(&self) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| format!("không tạo được {}: {e}", self.dir.display()))?;
+        fs::create_dir_all(&self.dir).map_err(|e| format!("cannot create {}: {e}", self.dir.display()))?;
         fs::set_permissions(&self.dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
             .map_err(|e| e.to_string())
     }
@@ -376,7 +376,7 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
         .truncate(true)
         .mode(0o600)
         .open(path)
-        .map_err(|e| format!("không ghi được {}: {e}", path.display()))?;
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())
 }
 
@@ -391,7 +391,7 @@ fn wait_for_pid(path: &Path, what: &str) -> Result<u32, String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!("{what} đã chạy nhưng không tạo file PID"))
+    Err(format!("{what} ran but did not create a PID file"))
 }
 
 pub fn alive(pid: Option<u32>, name: &str) -> bool {
@@ -407,12 +407,12 @@ fn ensure_capability(r: &Runner, p: &HotspotProfile) -> Result<(), String> {
     )?;
     if !st.to_lowercase().contains("connected") && !st.contains(":100") {
         return Err(format!(
-            "Wi-Fi nguồn {} chưa kết nối mạng; hãy kết nối Wi-Fi trước",
+            "source Wi-Fi {} is not connected; connect to Wi-Fi first",
             p.upstream_interface
         ));
     }
     if !concurrent_ok(&r.query(&["iw", "list"], CANNED_IW_LIST)?) {
-        return Err("driver Wi-Fi không hỗ trợ vừa kết nối vừa phát (managed + AP)".into());
+        return Err("the Wi-Fi driver cannot connect and broadcast at once (managed + AP)".into());
     }
     Ok(())
 }
@@ -427,10 +427,10 @@ fn follow_upstream(r: &mut Runner, p: &mut HotspotProfile) {
         .unwrap_or_default();
     if let Some((ch, band)) = parse_channel(&info) {
         if band == p.band && ch != p.channel {
-            r.warn(format!("Wi-Fi nguồn đang ở kênh {ch}; dùng kênh này thay cho {}", p.channel));
+            r.warn(format!("source Wi-Fi is on channel {ch}; using it instead of {}", p.channel));
             p.channel = ch;
         } else if band != p.band {
-            r.warn(format!("Wi-Fi nguồn ở {band} GHz, phát {} GHz có thể lỗi", p.band));
+            r.warn(format!("source Wi-Fi is on {band} GHz; broadcasting on {} GHz may fail", p.band));
         }
     }
 }
@@ -454,7 +454,7 @@ fn apply_firewall(r: &mut Runner, name: &str, p: &HotspotProfile) -> Result<(), 
     }
     let status = r.query(&["ufw", "status"], "Status: active\n")?;
     if status.contains("Status: inactive") {
-        r.warn("UFW đang tắt: không thêm rule tường lửa");
+        r.warn("UFW is off: no firewall rule added");
         return Ok(());
     }
     for (cmd, comment) in ufw_rules(name, p) {
@@ -508,9 +508,9 @@ pub fn activate(
         if alive(cur.hostapd_pid, "hostapd") && !r.dry_run {
             if cur.name == name {
                 apply_firewall(r, name, &p)?;
-                return Ok(format!("Hotspot '{name}' đang bật."));
+                return Ok(format!("Hotspot '{name}' is already on."));
             }
-            return Err(format!("profile '{}' đang bật; hãy tắt trước", cur.name));
+            return Err(format!("profile '{}' is on; turn it off first", cur.name));
         }
         // State cũ (sau crash/boot): dọn trước khi bật lại.
         cleanup(r, &cur);
@@ -518,7 +518,7 @@ pub fn activate(
     }
     for tool in ["iw", "nmcli", "ip", "hostapd", "dnsmasq", "iptables", "iptables-save", "sysctl"] {
         if !r.which(tool) && !r.dry_run {
-            return Err(format!("thiếu lệnh {tool} (cài gói tương ứng)"));
+            return Err(format!("command {tool} is missing (install the matching package)"));
         }
     }
     ensure_capability(r, &p)?;
@@ -546,7 +546,7 @@ pub fn activate(
                 dirs.save(&active)?;
             }
             Ok(format!(
-                "Hotspot '{}' đang phát trên {} ({ap}).",
+                "Hotspot '{}' is broadcasting on {} ({ap}).",
                 p.ssid,
                 gateway_address(&p)?
             ))
@@ -585,7 +585,7 @@ fn bring_up(
     r.daemon(&["hostapd", "-B", "-P", &pid, "-f", &log, &conf]).map_err(|e| {
         let tail = fs::read_to_string(dirs.log()).unwrap_or_default();
         let last = tail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-        format!("hostapd không chạy được: {e} {last}")
+        format!("hostapd cannot run: {e} {last}")
     })?;
     if !r.dry_run {
         a.hostapd_pid = Some(wait_for_pid(&dirs.hostapd_pid(), "hostapd")?);
@@ -618,21 +618,21 @@ fn bring_up(
         "2: ap0 inet 10.42.0.1/24 scope global ap0\n",
     )?;
     if addr.trim().is_empty() {
-        return Err(format!("{ap} không có địa chỉ IPv4 sau khi bật"));
+        return Err(format!("{ap} has no IPv4 address after starting"));
     }
     apply_firewall(r, name, p)
 }
 
 pub fn deactivate(r: &mut Runner, dirs: &Dirs) -> String {
     match dirs.load() {
-        None => "Hotspot đã tắt.".into(),
+        None => "Hotspot turned off.".into(),
         Some(a) => {
             cleanup(r, &a);
             if !r.dry_run {
                 let _ = fs::remove_file(dirs.state());
                 let _ = fs::remove_file(dirs.hostapd_conf());
             }
-            "Đã tắt hotspot.".into()
+            "Hotspot turned off.".into()
         }
     }
 }
@@ -724,7 +724,7 @@ mod tests {
         assert!(validate("home", &p).is_err());
         let mut p = profile();
         p.static_leases.insert("aa:bb:cc:dd:ee:ff".into(), "10.43.0.9".into());
-        assert!(validate("home", &p).unwrap_err().contains("ngoài"));
+        assert!(validate("home", &p).unwrap_err().contains("outside"));
         assert!(validate("../x", &profile()).is_err());
         let mut p = profile();
         p.subnet = "10.42.0.77/24".into();
@@ -843,7 +843,7 @@ mod tests {
         dirs.save(&a).unwrap();
         let mut r = Runner::new(true);
         let msg = deactivate(&mut r, &dirs);
-        assert!(msg.contains("tắt"));
+        assert!(msg.contains("off"));
         let log = r.log.join("\n");
         assert!(log.contains("iptables -t nat -D POSTROUTING"), "{log}");
         assert!(log.contains("iw dev ap0 del"));

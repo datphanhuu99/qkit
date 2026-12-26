@@ -1,4 +1,5 @@
 //! Trang Hiệu năng: 3 thẻ power mode + 3 thẻ GPU.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::{
     app::{
@@ -43,16 +44,16 @@ fn choice(title: &str, text: &str, ui: &Shared, command: Command) -> gtk::Button
 
 fn gpu_text(g: GpuMode) -> &'static str {
     match g {
-        GpuMode::Intel => "Chỉ dùng GPU Intel. Tiết kiệm pin nhất, NVIDIA tắt hẳn.",
-        GpuMode::OnDemand => "Intel là mặc định, NVIDIA chỉ bật khi ứng dụng yêu cầu.",
-        GpuMode::Nvidia => "Luôn dùng NVIDIA. Mạnh nhất nhưng tốn pin.",
+        GpuMode::Intel => tr!("Intel GPU only. Best battery life; NVIDIA is fully off."),
+        GpuMode::OnDemand => tr!("Intel by default; NVIDIA turns on only when an app asks for it."),
+        GpuMode::Nvidia => tr!("Always use NVIDIA. Fastest but drains the battery."),
     }
 }
 
 pub(super) fn build(ui: &Shared) -> PageUi {
     let page = page_shell(
-        "Hiệu năng",
-        "Chọn một lần, QKit nhớ và khôi phục sau khi khởi động hoặc ngủ dậy.",
+        tr!("Performance"),
+        tr!("Choose once; QKit remembers it and restores it after boot or resume."),
     );
     let modes = [PowerMode::Eco, PowerMode::Balanced, PowerMode::Performance];
     let mode_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -70,7 +71,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         l.set_halign(gtk::Align::Start);
         l
     };
-    page.append(&heading("CHẾ ĐỘ"));
+    page.append(&heading(tr!("MODE")));
     page.append(&mode_row);
 
     let gpus = [GpuMode::Intel, GpuMode::OnDemand, GpuMode::Nvidia];
@@ -90,7 +91,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     note.set_wrap(true);
     note.set_halign(gtk::Align::Start);
     page.append(&note);
-    let load = gtk::Button::with_label("Bật driver ngay");
+    let load = gtk::Button::with_label(tr!("Load driver now"));
     load.add_css_class("qk-choice");
     load.set_halign(gtk::Align::Start);
     load.set_visible(false);
@@ -119,24 +120,24 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         let down = ps.is_some_and(|p| p.nvidia_driver == Some(false) || p.nvidia_smi == Some(false));
         load.set_visible(want_nv && down);
         note.set_label(&match ps {
-            None => "Cần cài helper để đổi chế độ (make install-helper).".to_string(),
+            None => tr!("The helper is needed to change modes (make install-helper).").to_string(),
             Some(p) => {
                 let mut t = match (p.gpu, p.gpu_active) {
-                    (Some(want), Some(now)) if want != now => format!(
-                        "Đã chọn GPU {} nhưng màn hình đang chạy {}: {}.",
+                    (Some(want), Some(now)) if want != now => tr!(
+                        "GPU {} is selected but the display runs on {}: {}.",
                         gpu_title(want),
                         gpu_title(now),
-                        if want == GpuMode::Intel { "khởi động lại để tắt hẳn NVIDIA" } else { "đăng xuất để áp dụng" }
+                        if want == GpuMode::Intel { tr!("restart to turn NVIDIA fully off") } else { tr!("log out to apply") }
                     ),
-                    (_, Some(now)) => format!("GPU đang chạy: {}.", gpu_title(now)),
+                    (_, Some(now)) => tr!("Running GPU: {}.", gpu_title(now)),
                     _ => String::new(),
                 };
                 match (want_nv, p.nvidia_driver, p.nvidia_smi) {
                     (true, Some(false), _) | (true, _, Some(false)) => {
-                        t.push_str(" Đã chọn NVIDIA nhưng driver chưa chạy: bấm \"Bật driver ngay\".")
+                        t.push_str(tr!(" NVIDIA is selected but the driver is not running: click \"Load driver now\"."))
                     }
                     (true, Some(true), Some(true)) => {
-                        t.push_str(" Driver NVIDIA đang chạy; dùng `prime-run <lệnh>` để chạy app bằng NVIDIA.")
+                        t.push_str(tr!(" The NVIDIA driver is running; use `prime-run <command>` to run an app on NVIDIA."))
                     }
                     _ => {}
                 }

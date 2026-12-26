@@ -1,3 +1,4 @@
+use qkit::tr;
 mod badge;
 pub(crate) mod config;
 mod icon;
@@ -49,15 +50,15 @@ impl Page {
     ];
     pub fn title(self) -> &'static str {
         match self {
-            Page::Overview => "Tổng quan",
-            Page::Fan => "Quạt",
-            Page::Battery => "Pin",
-            Page::Perf => "Hiệu năng",
+            Page::Overview => tr!("Overview"),
+            Page::Fan => tr!("Fan"),
+            Page::Battery => tr!("Battery"),
+            Page::Perf => tr!("Performance"),
             Page::Hotspot => "Hotspot",
-            Page::Music => "Nhạc",
+            Page::Music => tr!("Music"),
             Page::Pomodoro => "Pomodoro",
-            Page::Screenshot => "Chụp ảnh",
-            Page::Settings => "Cài đặt",
+            Page::Screenshot => tr!("Screenshot"),
+            Page::Settings => tr!(tr!("Settings")),
         }
     }
     pub fn icon(self) -> &'static str {
@@ -171,8 +172,8 @@ impl Tray {
             ksni::MenuItem::Separator,
         ];
         for (label, value, enabled) in [
-            ("Decrease by 1", current.saturating_sub(1), current > 1),
-            ("Increase by 1", current + 1, current < maximum),
+            (tr!("Decrease by 1"), current.saturating_sub(1), current > 1),
+            (tr!("Increase by 1"), current + 1, current < maximum),
         ] {
             submenu.push(
                 StandardItem {
@@ -241,7 +242,7 @@ impl ksni::Tray for Tray {
             }
             .into(),
             StandardItem {
-                label: format!("{} focus sessions completed", self.view.completed),
+                label: tr!("{} focus sessions completed", self.view.completed),
                 enabled: false,
                 ..Default::default()
             }
@@ -250,57 +251,57 @@ impl ksni::Tray for Tray {
             self.item(&self.view.primary, Command::Toggle),
             self.item(
                 if self.view.on_break {
-                    "Skip this break"
+                    tr!("Skip this break")
                 } else {
-                    "Take a break now"
+                    tr!("Take a break now")
                 },
                 Command::Break,
             ),
         ];
         if self.view.reset_pending {
-            items.push(self.item("Confirm reset cycle", Command::ConfirmReset));
-            items.push(self.item("Cancel reset", Command::CancelReset));
+            items.push(self.item(tr!("Confirm reset cycle"), Command::ConfirmReset));
+            items.push(self.item(tr!("Cancel reset"), Command::CancelReset));
         } else {
-            items.push(self.item("Reset cycle…", Command::Reset));
+            items.push(self.item(tr!("Reset cycle…"), Command::Reset));
         }
         items.push(ksni::MenuItem::Separator);
-        items.push(self.item("Take screenshot…", Command::Screenshot));
+        items.push(self.item(tr!("Take screenshot…"), Command::Screenshot));
         items.push(
             SubMenu {
-                label: "Settings".into(),
+                label: tr!("Settings").into(),
                 submenu: vec![
                     self.duration(
-                        "Focus minutes",
+                        tr!("Focus minutes"),
                         DurationField::Focus,
                         s.focus_minutes,
                         &[15, 25, 30, 45, 50, 60],
                     ),
                     self.duration(
-                        "Short break minutes",
+                        tr!("Short break minutes"),
                         DurationField::ShortBreak,
                         s.short_break_minutes,
                         &[3, 5, 10, 15],
                     ),
                     self.duration(
-                        "Long break minutes",
+                        tr!("Long break minutes"),
                         DurationField::LongBreak,
                         s.long_break_minutes,
                         &[10, 15, 20, 30],
                     ),
                     self.duration(
-                        "Sessions per long break",
+                        tr!("Sessions per long break"),
                         DurationField::Sessions,
                         s.sessions,
                         &[1, 2, 3, 4, 5, 6, 8, 12],
                     ),
                     ksni::MenuItem::Separator,
                     self.flag(
-                        "Full-screen break reminders",
+                        tr!("Full-screen break reminders"),
                         Flag::Overlay,
                         s.break_overlay,
                     ),
-                    self.flag("Launch at login", Flag::Login, s.launch_on_login),
-                    self.item("Screenshot shortcut…", Command::Shortcut),
+                    self.flag(tr!("Launch at login"), Flag::Login, s.launch_on_login),
+                    self.item(tr!("Screenshot shortcut…"), Command::Shortcut),
                 ],
                 ..Default::default()
             }
@@ -317,7 +318,7 @@ impl ksni::Tray for Tray {
             );
         }
         items.push(ksni::MenuItem::Separator);
-        items.push(self.item("Quit", Command::Quit));
+        items.push(self.item(tr!("Quit"), Command::Quit));
         items
     }
 }
@@ -327,8 +328,8 @@ pub fn spawn(
     Tray {
         icons: icon::sparks(),
         view: View {
-            title: "Focus · starting…".into(),
-            primary: "Pause".into(),
+            title: tr!("Focus · starting…").into(),
+            primary: tr!("Pause").into(),
             on_break: false,
             completed: 0,
             settings: Settings::default(),

@@ -1,3 +1,4 @@
+use qkit::tr;
 mod editor;
 mod shortcut;
 
@@ -23,9 +24,10 @@ pub(crate) fn start(app: gtk::Application, on_captured: impl FnOnce() + 'static)
                     .application(&app)
                     .message_type(gtk::MessageType::Error)
                     .buttons(gtk::ButtonsType::Close)
-                    .text("Could not capture the screen")
-                    .secondary_text(format!(
-                        "Check your desktop screenshot portal and permissions.\n{error}"
+                    .text(tr!("Could not capture the screen"))
+                    .secondary_text(tr!(
+                        "Check your desktop screenshot portal and permissions.\n{}",
+                        error
                     ))
                     .build();
                 dialog.connect_response(|dialog, _| dialog.close());
@@ -90,7 +92,7 @@ async fn capture() -> Result<Option<Pixbuf>, Box<dyn std::error::Error>> {
         // failure with no file, rather than the explicit cancellation code.
         0 | 2 if uri.is_empty() && results.keys().all(|key| key == "uri") => return Ok(None),
         0 if !uri.is_empty() => (),
-        _ => return Err("The desktop declined the screenshot request".into()),
+        _ => return Err(tr!("The desktop declined the screenshot request").into()),
     }
     let file = gio::File::for_uri(uri);
     if !file.is_native() {

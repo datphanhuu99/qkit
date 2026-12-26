@@ -1,3 +1,4 @@
+use qkit::tr;
 mod overlay;
 mod panel;
 
@@ -34,11 +35,11 @@ pub(crate) fn reset_dialog(ui: &Shared) {
         .modal(true)
         .message_type(gtk::MessageType::Question)
         .buttons(gtk::ButtonsType::None)
-        .text("Reset this Pomodoro cycle?")
-        .secondary_text("This clears completed sessions and returns to a fresh focus timer.")
+        .text(tr!("Reset this Pomodoro cycle?"))
+        .secondary_text(tr!("This clears completed sessions and returns to a fresh focus timer."))
         .build();
-    dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-    dialog.add_button("Reset cycle", gtk::ResponseType::Accept);
+    dialog.add_button(tr!("Cancel"), gtk::ResponseType::Cancel);
+    dialog.add_button(tr!("Reset cycle"), gtk::ResponseType::Accept);
     dialog.set_default_response(gtk::ResponseType::Cancel);
     let weak = Rc::downgrade(ui);
     dialog.connect_response(move |d, response| {

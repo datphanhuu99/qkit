@@ -1,3 +1,4 @@
+use qkit::tr;
 mod actions;
 mod fallback;
 mod monitor;
@@ -92,9 +93,9 @@ impl Ui {
     fn render(&mut self, now: Instant) {
         let display = self.timer.display(now);
         let state = match self.timer.state {
-            State::Ready => "Ready",
-            State::Running => "Running",
-            State::Paused => "Paused",
+            State::Ready => tr!("Ready"),
+            State::Running => tr!("Running"),
+            State::Paused => tr!("Paused"),
         };
         if let Some(fallback) = &self.fallback
             && fallback.window.is_visible()
@@ -150,8 +151,8 @@ impl Ui {
     }
     fn completed(&mut self, phase: Phase) {
         self.overlay_dismissed = false;
-        let n = gio::Notification::new(&format!("{} complete", phase.label()));
-        n.set_body(Some(&format!("{} is starting.", self.timer.phase.label())));
+        let n = gio::Notification::new(&tr!("{} complete", phase.label()));
+        n.set_body(Some(&tr!("{} is starting.", self.timer.phase.label())));
         n.set_default_action("app.show");
         self.app.send_notification(Some("session-complete"), &n);
     }
@@ -340,12 +341,12 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                     actions::notify(
                         &ui,
                         "gpu",
-                        "QKit: đang đổi GPU",
-                        "Ubuntu đang cập nhật initramfs rồi nạp driver, có thể mất 1–3 phút.",
+                        tr!("QKit: switching GPU"),
+                        tr!("Ubuntu is updating the initramfs and loading the driver; this can take 1-3 minutes."),
                     );
                     actions::helper_call(&ui, Request::Gpu(mode), Duration::from_secs(660), |ui, r| {
                         if let Ok(msg) = r {
-                            actions::notify(ui, "gpu", "QKit: đã đổi GPU", msg);
+                            actions::notify(ui, "gpu", tr!("QKit: GPU switched"), msg);
                         }
                     });
                 });
@@ -397,7 +398,7 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                     u.fallback = Some(Fallback::new(
                         &u.app,
                         ui,
-                        "Thanh trên mất kết nối. Giữ cửa sổ này mở để điều khiển.",
+                        tr!("The tray lost its connection. Keep this window open to control QKit."),
                         true,
                         Page::Pomodoro,
                     ));

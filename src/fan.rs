@@ -1,4 +1,5 @@
 //! Profile quạt của người dùng (`~/.config/qkit/fan_profiles.json`) + nhập từ Dragon Center.
+use crate::tr;
 use crate::hw::ec::{self, ADVANCED, AUTO_CURVE, BASIC_CURVE, COOLER};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}};
@@ -20,10 +21,10 @@ pub const DRAGON_PROFILES: &str = "projects/tools/linux/MSI-Dragon-Center-for-Li
 
 pub fn mode_name(mode: u8) -> &'static str {
     match mode {
-        ec::AUTO => "Tự động",
-        ec::BASIC => "Cơ bản",
+        ec::AUTO => tr!("Auto"),
+        ec::BASIC => tr!("Basic"),
         COOLER => "Cooler Boost",
-        _ => "Tuỳ chỉnh",
+        _ => tr!("Custom"),
     }
 }
 
@@ -91,10 +92,10 @@ impl Store {
     fn check_name(&self, name: &str, except: Option<&str>) -> Result<String, String> {
         let n = name.trim();
         if n.is_empty() || n.chars().count() > 24 {
-            return Err("tên profile cần 1..24 ký tự".into());
+            return Err(tr!("profile name must be 1..24 characters").into());
         }
         if self.profiles.iter().any(|p| p.name == n && Some(n) != except) {
-            return Err(format!("đã có profile tên \"{n}\""));
+            return Err(tr!("a profile named \"{}\" already exists", n));
         }
         Ok(n.to_string())
     }
@@ -117,8 +118,8 @@ impl Store {
         Ok(name)
     }
     pub fn duplicate(&mut self, name: &str) -> Result<String, String> {
-        let values = self.get(name).ok_or("không có profile này")?.ec_values.clone();
-        let copy = self.unique_name(&format!("{name} (bản sao)"));
+        let values = self.get(name).ok_or(tr!("no such profile"))?.ec_values.clone();
+        let copy = self.unique_name(&tr!("{} (copy)", name));
         self.add(&copy, values)
     }
     pub fn rename(&mut self, old: &str, new: &str) -> Result<(), String> {
@@ -127,7 +128,7 @@ impl Store {
             .profiles
             .iter_mut()
             .find(|p| p.name == old)
-            .ok_or("không có profile này")?;
+            .ok_or(tr!("no such profile"))?;
         p.name = new.clone();
         if self.active.as_deref() == Some(old) {
             self.active = Some(new);
@@ -136,12 +137,12 @@ impl Store {
     }
     pub fn delete(&mut self, name: &str) -> Result<(), String> {
         if self.profiles.len() <= 1 {
-            return Err("phải giữ lại ít nhất một profile".into());
+            return Err(tr!("at least one profile must remain").into());
         }
         let before = self.profiles.len();
         self.profiles.retain(|p| p.name != name);
         if self.profiles.len() == before {
-            return Err("không có profile này".into());
+            return Err(tr!("no such profile").into());
         }
         if self.active.as_deref() == Some(name) {
             self.active = None;
@@ -153,7 +154,7 @@ impl Store {
         self.profiles
             .iter_mut()
             .find(|p| p.name == name)
-            .ok_or("không có profile này")?
+            .ok_or(tr!("no such profile"))?
             .ec_values = values;
         Ok(())
     }
@@ -165,7 +166,7 @@ impl Store {
         };
         let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(&text)
         else {
-            return (0, vec!["file không phải JSON object".into()]);
+            return (0, vec![tr!("file is not a JSON object").into()]);
         };
         let (mut n, mut skipped) = (0, vec![]);
         for (name, v) in map {
@@ -175,7 +176,7 @@ impl Store {
                 .and_then(|a| a.as_array())
                 .map(|a| a.iter().filter_map(|x| x.as_u64()).map(|x| x.min(255) as u8).collect::<Vec<_>>());
             let Some(values) = values else {
-                skipped.push(format!("{name}: sai định dạng"));
+                skipped.push(tr!("{}: invalid format", name));
                 continue;
             };
             match ec::validate(&values) {
@@ -218,8 +219,8 @@ mod tests {
         let mut s = store();
         assert!(s.add("Silent", vec![0; 15]).is_err(), "trùng tên");
         let copy = s.duplicate("Silent").unwrap();
-        assert_eq!(copy, "Silent (bản sao)");
-        assert_eq!(s.duplicate("Silent").unwrap(), "Silent (bản sao) 2");
+        assert_eq!(copy, "Silent (copy)");
+        assert_eq!(s.duplicate("Silent").unwrap(), "Silent (copy) 2");
         s.rename("Silent", "Êm").unwrap();
         assert_eq!(s.active.as_deref(), Some("Êm"));
         assert!(s.rename("Êm", "Balanced").is_err());

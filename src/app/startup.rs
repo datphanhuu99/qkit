@@ -1,3 +1,4 @@
+use qkit::tr;
 use super::{Ui, dispatch, fallback::Fallback, refresh};
 use crate::{
     pomodoro, settings,
@@ -58,8 +59,9 @@ pub(crate) fn build(app: &gtk::Application) {
         Ok(t) => (Some(t), None),
         Err(e) => (
             None,
-            Some(format!(
-                "Tray unavailable: {e}. Keep this window open. GNOME needs the AppIndicator extension."
+            Some(tr!(
+                "Tray unavailable: {}. Keep this window open. GNOME needs the AppIndicator extension.",
+                e
             )),
         ),
     };

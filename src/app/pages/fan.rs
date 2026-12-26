@@ -1,4 +1,5 @@
 //! Trang Quạt: profile dạng thẻ (bấm 1 lần là áp dụng), trình sửa đường cong kéo điểm, Cooler Boost.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::app::{
     Shared, Ui, actions,
@@ -120,7 +121,7 @@ fn draw(cr: &cairo::Context, w: i32, h: i32, ed: &Editor) {
         }
     }
     cr.set_font_size(11.);
-    for (i, (text, color)) in [("CPU", CPU), ("GPU", GPU), ("vạch nét đứt = nhiệt hiện tại", TEXT)]
+    for (i, (text, color)) in [("CPU", CPU), ("GPU", GPU), (tr!("dashed line = current temperature"), TEXT)]
         .into_iter()
         .enumerate()
     {
@@ -138,7 +139,7 @@ fn draw(cr: &cairo::Context, w: i32, h: i32, ed: &Editor) {
     if ed.blocked {
         cr.set_source_rgb(HOT.0, HOT.1, HOT.2);
         cr.move_to(LEFT + 8., TOP + ph - 8.);
-        let _ = cr.show_text("Chặn: quạt không được thấp khi nóng, và đường cong phải tăng dần");
+        let _ = cr.show_text(tr!("Blocked: the fan must not be low when hot, and the curve must rise"));
     }
 }
 
@@ -221,8 +222,8 @@ fn ask_name(parent: &gtk::Window, title: &str, initial: &str, ok: impl Fn(String
     body.append(&entry);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.set_halign(gtk::Align::End);
-    let cancel = gtk::Button::with_label("Huỷ");
-    let go = gtk::Button::with_label("Lưu");
+    let cancel = gtk::Button::with_label(tr!("Cancel"));
+    let go = gtk::Button::with_label(tr!("Save"));
     go.add_css_class("suggested-action");
     row.append(&cancel);
     row.append(&go);
@@ -252,8 +253,8 @@ fn small_button(text: &str) -> gtk::Button {
 
 pub(super) fn build(ui: &Shared) -> PageUi {
     let page = page_shell(
-        "Quạt",
-        "Bấm một thẻ để áp dụng ngay. Kéo các điểm trên đồ thị để sửa đường cong rồi Áp dụng hoặc Lưu vào profile.",
+        tr!("Fan"),
+        tr!("Click a card to apply it now. Drag the points on the graph to edit the curve, then Apply or Save to profile."),
     );
     let ed: Ed = Rc::default();
     // Nạp đường cong ban đầu ở lần cập nhật đầu (lúc build `Ui` đang bị mượn).
@@ -302,11 +303,11 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     let area = editor_area(&ed);
     graph.append(&area);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let apply = small_button("Áp dụng");
+    let apply = small_button(tr!("Apply"));
     apply.add_css_class("suggested-action");
-    let save = small_button("Lưu vào profile");
-    let undo = small_button("Hoàn tác");
-    let reset = small_button("Khôi phục mặc định");
+    let save = small_button(tr!("Save to profile"));
+    let undo = small_button(tr!("Undo"));
+    let reset = small_button(tr!("Restore defaults"));
     for b in [&apply, &save, &undo, &reset] {
         row.append(b);
     }
@@ -321,12 +322,12 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     manage.set_homogeneous(false);
     manage.set_max_children_per_line(6);
     manage.set_hexpand(true);
-    let new = small_button("Tạo profile mới");
-    let dup = small_button("Nhân bản");
-    let rename = small_button("Đổi tên");
-    let delete = small_button("Xoá");
-    let snap = small_button("Lưu trạng thái EC hiện tại");
-    let import = small_button("Nhập từ Dragon Center");
+    let new = small_button(tr!("New profile"));
+    let dup = small_button(tr!("Duplicate"));
+    let rename = small_button(tr!("Rename"));
+    let delete = small_button(tr!("Delete"));
+    let snap = small_button(tr!("Save current EC state"));
+    let import = small_button(tr!("Import from Dragon Center"));
     for b in [&new, &dup, &rename, &delete, &snap, &import] {
         manage.insert(b, -1);
     }
@@ -374,7 +375,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                 (e.values(), e.name.clone())
             };
             let (Some(name), Some(ui)) = (name, weak.upgrade()) else {
-                set_msg("Chọn một profile trước, hoặc dùng \"Tạo profile mới\".");
+                set_msg(tr!("Select a profile first, or use \"New profile\"."));
                 return;
             };
             let r = ui.borrow_mut().fans.update(&name, v.clone());
@@ -383,7 +384,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                     ui.borrow().fans.save();
                     ed.borrow_mut().load(Some(&name), &v);
                     ed.borrow_mut().dirty = false;
-                    set_msg(&format!("Đã lưu vào \"{name}\"."));
+                    set_msg(&tr!("Saved to \"{}\".", name));
                     refresh();
                 }
                 Err(e) => set_msg(&e),
@@ -426,7 +427,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         new.connect_clicked(move |b| {
             let Some(w) = parent(b.upcast_ref()) else { return };
             let (ed, weak, set_msg, refresh) = (ed.clone(), weak.clone(), set_msg.clone(), refresh.clone());
-            ask_name(&w, "Tên profile mới", "Profile mới", move |name| {
+            ask_name(&w, tr!("New profile name"), tr!("Untitled profile"), move |name| {
                 let Some(ui) = weak.upgrade() else { return };
                 let v = ed.borrow().values();
                 let r = ui.borrow_mut().fans.add(&name, v.clone());
@@ -434,7 +435,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                     Ok(n) => {
                         ui.borrow().fans.save();
                         ed.borrow_mut().load(Some(&n), &v);
-                        set_msg(&format!("Đã tạo \"{n}\"."));
+                        set_msg(&tr!("Created \"{}\".", n));
                         refresh();
                     }
                     Err(e) => set_msg(&e),
@@ -450,7 +451,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             match r {
                 Ok(n) => {
                     ui.borrow().fans.save();
-                    set_msg(&format!("Đã nhân bản thành \"{n}\"."));
+                    set_msg(&tr!("Duplicated as \"{}\".", n));
                     refresh();
                 }
                 Err(e) => set_msg(&e),
@@ -462,7 +463,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         rename.connect_clicked(move |b| {
             let (Some(w), Some(old)) = (parent(b.upcast_ref()), ed.borrow().name.clone()) else { return };
             let (ed, weak, set_msg, refresh, old2) = (ed.clone(), weak.clone(), set_msg.clone(), refresh.clone(), old.clone());
-            ask_name(&w, "Đổi tên profile", &old, move |new| {
+            ask_name(&w, tr!("Rename profile"), &old, move |new| {
                 let Some(ui) = weak.upgrade() else { return };
                 let r = ui.borrow_mut().fans.rename(&old2, &new);
                 match r {
@@ -484,16 +485,16 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             let (Some(name), Some(ui)) = (ed.borrow().name.clone(), weak.upgrade()) else { return };
             if !armed.get() {
                 armed.set(true);
-                b.set_label("Bấm lần nữa để xoá");
+                b.set_label(tr!("Click again to delete"));
                 let (armed, b) = (armed.clone(), b.clone());
                 glib::timeout_add_seconds_local_once(3, move || {
                     armed.set(false);
-                    b.set_label("Xoá");
+                    b.set_label(tr!("Delete"));
                 });
                 return;
             }
             armed.set(false);
-            b.set_label("Xoá");
+            b.set_label(tr!("Delete"));
             let r = ui.borrow_mut().fans.delete(&name);
             match r {
                 Ok(()) => {
@@ -502,7 +503,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                     if let Some(p) = next {
                         ed.borrow_mut().load(Some(&p.name), &p.ec_values);
                     }
-                    set_msg(&format!("Đã xoá \"{name}\"."));
+                    set_msg(&tr!("Deleted \"{}\".", name));
                     refresh();
                 }
                 Err(e) => set_msg(&e),
@@ -522,19 +523,19 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                 v
             });
             let Some(v) = current.filter(|v| v.len() == 15) else {
-                set_msg("Chưa đọc được EC (cần helper).");
+                set_msg(tr!("Cannot read the EC yet (the helper is needed)."));
                 return;
             };
-            let initial = ui.borrow().fans.unique_name("EC hiện tại");
+            let initial = ui.borrow().fans.unique_name(tr!("Current EC"));
             let (ed, weak, set_msg, refresh) = (ed.clone(), weak.clone(), set_msg.clone(), refresh.clone());
-            ask_name(&w, "Lưu trạng thái EC thành profile", &initial, move |name| {
+            ask_name(&w, tr!("Save EC state as a profile"), &initial, move |name| {
                 let Some(ui) = weak.upgrade() else { return };
                 let r = ui.borrow_mut().fans.add(&name, v.clone());
                 match r {
                     Ok(n) => {
                         ui.borrow().fans.save();
                         ed.borrow_mut().load(Some(&n), &v);
-                        set_msg(&format!("Đã lưu \"{n}\" từ trạng thái EC hiện tại."));
+                        set_msg(&tr!("Saved \"{}\" from the current EC state.", n));
                         refresh();
                     }
                     Err(e) => set_msg(&e),
@@ -549,14 +550,14 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             let Some(ui) = weak.upgrade() else { return };
             let Some(path) = dirs::home_dir().map(|h| h.join(fan::DRAGON_PROFILES)) else { return };
             if !path.exists() {
-                set_msg(&format!("Không thấy {}", path.display()));
+                set_msg(&tr!("Not found: {}", path.display()));
                 return;
             }
             let (n, skipped) = ui.borrow_mut().fans.import_dragon(&path);
             ui.borrow().fans.save();
-            let mut t = format!("Đã nhập {n} profile.");
+            let mut t = tr!("Imported {} profile(s).", n);
             if !skipped.is_empty() {
-                t.push_str(&format!(" Bỏ qua (không an toàn/sai): {}", skipped.join("; ")));
+                t.push_str(&tr!(" Skipped (unsafe/invalid): {}", skipped.join("; ")));
             }
             set_msg(&t);
             refresh();
@@ -584,7 +585,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             match &u.ec {
                 Some(Ok(e)) => {
                     ed.borrow_mut().temps = (e.cpu_temp, e.gpu_temp);
-                    cooler.set_label(if e.cooler { "Cooler Boost: BẬT" } else { "Cooler Boost: tắt" });
+                    cooler.set_label(if e.cooler { tr!("Cooler Boost: ON") } else { tr!("Cooler Boost: off") });
                     status.set_label(&format!(
                         "{} · CPU {}° {} v/p · GPU {}° {} v/p",
                         fan::mode_name(e.mode),
@@ -596,8 +597,8 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                 }
                 _ => {
                     ed.borrow_mut().temps = (0, 0);
-                    cooler.set_label("Cooler Boost: cần helper");
-                    status.set_label("Chưa đọc được quạt (cần cài helper).");
+                    cooler.set_label(tr!("Cooler Boost: helper needed"));
+                    status.set_label(tr!("Cannot read the fans yet (install the helper)."));
                 }
             }
             area.queue_draw();

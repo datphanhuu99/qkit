@@ -24,6 +24,7 @@ fn lighten_graphics() {
 
 fn main() -> glib::ExitCode {
     lighten_graphics();
+    qkit::i18n::set_lang(settings::load_language());
     let app = gtk::Application::builder()
         .application_id(settings::APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)

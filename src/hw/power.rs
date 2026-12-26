@@ -47,12 +47,12 @@ pub fn profile(mode: PowerMode) -> Profile {
 pub fn describe(mode: PowerMode) -> String {
     let p = profile(mode);
     format!(
-        "Turbo {} · CPU tối đa {}% · {}{} · ngủ sau {} phút khi dùng pin",
-        if p.turbo { "bật" } else { "tắt" },
+        "Turbo {} · CPU max {}% · {}{} · sleep after {} min on battery",
+        if p.turbo { "on" } else { "off" },
         p.max_perf_pct,
         p.governor,
         if p.bluetooth == "off" {
-            " · tắt Bluetooth"
+            " · Bluetooth off"
         } else {
             ""
         },
@@ -107,7 +107,7 @@ fn set_cpu(p: &Profile, r: &mut Runner) -> Result<(), String> {
     } else if r.exists(&boost) {
         r.write(&boost, if p.turbo { "1" } else { "0" })?;
     } else {
-        r.warn("kernel không có điều khiển Turbo/boost");
+        r.warn("kernel has no Turbo/boost control");
     }
     let max = format!("{INTEL}/max_perf_pct");
     if r.exists(&max) {
@@ -125,7 +125,7 @@ fn set_cpu(p: &Profile, r: &mut Runner) -> Result<(), String> {
             }
         }
         if !changed {
-            r.warn("kernel không có trần hiệu năng CPU");
+            r.warn("kernel has no CPU performance cap");
         }
     }
     let mut governed = false;
@@ -139,7 +139,7 @@ fn set_cpu(p: &Profile, r: &mut Runner) -> Result<(), String> {
         }
     }
     if !governed {
-        r.warn(format!("governor {} không có", p.governor));
+        r.warn(format!("governor {} is not available", p.governor));
     }
     Ok(())
 }
@@ -147,11 +147,11 @@ fn set_cpu(p: &Profile, r: &mut Runner) -> Result<(), String> {
 /// gsettings của người dùng desktop (helper chạy root nên dùng runuser + bus của họ).
 fn set_sleep(p: &Profile, user: Option<(&str, u32)>, r: &mut Runner) {
     let Some((name, uid)) = user else {
-        r.warn("không biết người dùng desktop; bỏ qua chính sách ngủ");
+        r.warn("unknown desktop user; skipping the sleep policy");
         return;
     };
     if !r.which("gsettings") || !r.which("runuser") {
-        r.warn("thiếu gsettings/runuser; bỏ qua chính sách ngủ");
+        r.warn("gsettings/runuser missing; skipping the sleep policy");
         return;
     }
     let bus = format!("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus");
@@ -162,7 +162,7 @@ fn set_sleep(p: &Profile, user: Option<(&str, u32)>, r: &mut Runner) {
             "runuser", "-u", name, "--", "env", &bus, "gsettings", "set", SCHEMA, key, &value,
         ];
         if let Err(e) = r.run(&args, true) {
-            r.warn(format!("không đặt được {key}: {e}"));
+            r.warn(format!("cannot set {key}: {e}"));
         }
     }
 }
@@ -181,7 +181,7 @@ pub fn apply_mode(
             r.warn(e);
         }
     } else {
-        r.warn("không có powerprofilesctl; chỉ dùng điều khiển CPU trực tiếp");
+        r.warn("powerprofilesctl missing; using direct CPU controls only");
     }
     set_cpu(&p, r)?;
     if !system_only {
@@ -190,7 +190,7 @@ pub fn apply_mode(
             if r.which("rfkill") {
                 r.run(&["rfkill", "block", "bluetooth"], false)?;
             } else {
-                r.warn("không có rfkill; không đổi Bluetooth");
+                r.warn("rfkill missing; Bluetooth unchanged");
             }
         }
         state.power_mode = Some(mode);
@@ -229,13 +229,13 @@ pub fn load_nvidia(r: &mut Runner) -> Result<(), String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
-    Err("đã nạp module nhưng NVIDIA chưa sẵn sàng sau 10 giây (xem dmesg)".into())
+    Err("module loaded but NVIDIA is not ready after 10 seconds (see dmesg)".into())
 }
 
 /// Chọn GPU qua `prime-select`; chọn NVIDIA/On-demand thì nạp driver ngay. Trả thông báo cho người dùng.
 pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<String, String> {
     if !r.which("prime-select") {
-        return Err("thiếu prime-select (cài nvidia-prime)".into());
+        return Err("prime-select missing (install nvidia-prime)".into());
     }
     r.run_slow(
         &["prime-select", gpu_arg(mode)],
@@ -244,7 +244,7 @@ pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<St
     )?;
     state.gpu = Some(mode);
     if mode == GpuMode::Intel {
-        return Ok("Đã chọn Intel. Khởi động lại để tắt hẳn NVIDIA.".into());
+        return Ok("Intel selected. Restart to turn NVIDIA fully off.".into());
     }
     load_nvidia(r)?;
     if mode == GpuMode::Nvidia {
@@ -253,9 +253,9 @@ pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<St
         {
             r.warn(format!("gpu-manager: {e}"));
         }
-        Ok("Đã bật driver NVIDIA. Đăng xuất rồi đăng nhập lại để màn hình chạy NVIDIA.".into())
+        Ok("NVIDIA driver loaded. Log out and back in so the display runs on NVIDIA.".into())
     } else {
-        Ok("Đã bật driver NVIDIA, dùng ngay với prime-run (không cần khởi động lại).".into())
+        Ok("NVIDIA driver loaded and usable now with prime-run (no restart needed).".into())
     }
 }
 
@@ -344,8 +344,8 @@ mod tests {
     }
     #[test]
     fn describe_comes_from_table() {
-        assert!(describe(PowerMode::Eco).contains("tắt Bluetooth"));
-        assert!(describe(PowerMode::Performance).contains("Turbo bật"));
+        assert!(describe(PowerMode::Eco).contains("Bluetooth off"));
+        assert!(describe(PowerMode::Performance).contains("Turbo on"));
         assert_eq!(parse_gpu("on-demand\n"), Some(GpuMode::OnDemand));
     }
     #[test]

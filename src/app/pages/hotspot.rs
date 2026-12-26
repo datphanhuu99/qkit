@@ -1,4 +1,5 @@
 //! Trang Hotspot: công tắc bật/tắt, QR Wi-Fi, thiết bị đang kết nối, quản lý profile.
+use qkit::tr;
 use super::{PageUi, scrolled};
 use crate::{
     app::{
@@ -78,14 +79,14 @@ impl Form {
 pub(super) fn build(ui: &Shared) -> PageUi {
     let page = page_shell(
         "Hotspot",
-        "Phát Wi-Fi từ máy này trong khi vẫn dùng Wi-Fi hiện tại (wlo1 + ap0).",
+        tr!("Share Wi-Fi from this computer while staying on your current Wi-Fi (wlo1 + ap0)."),
     );
 
     // --- Công tắc ---
     let top = column(10);
     top.add_css_class("qk-card");
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let status = label("Tắt", "qk-tile-value");
+    let status = label(tr!("Off"), "qk-tile-value");
     status.set_hexpand(true);
     status.set_halign(gtk::Align::Start);
     let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
@@ -123,7 +124,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     let mid = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let qr_card = column(8);
     qr_card.add_css_class("qk-card");
-    qr_card.append(&label("QUÉT ĐỂ KẾT NỐI", "qk-tile-title"));
+    qr_card.append(&label(tr!("SCAN TO CONNECT"), "qk-tile-title"));
     if let Some(l) = qr_card.last_child() {
         l.set_halign(gtk::Align::Start);
     }
@@ -141,7 +142,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     let dev_card = column(6);
     dev_card.add_css_class("qk-card");
     dev_card.set_hexpand(true);
-    let dev_title = label("THIẾT BỊ ĐANG KẾT NỐI", "qk-tile-title");
+    let dev_title = label(tr!("CONNECTED DEVICES"), "qk-tile-title");
     dev_title.set_halign(gtk::Align::Start);
     dev_card.append(&dev_title);
     let dev_list = column(4);
@@ -165,12 +166,12 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         name: gtk::Entry::builder().placeholder_text("home").hexpand(true).build(),
         ssid: gtk::Entry::builder().max_length(32).hexpand(true).build(),
         password: gtk::Entry::builder().visibility(false).hexpand(true).build(),
-        open: gtk::CheckButton::with_label("Mạng mở (không mật khẩu)"),
+        open: gtk::CheckButton::with_label(tr!("Open network (no password)")),
         band: gtk::DropDown::from_strings(&["2.4 GHz", "5 GHz"]),
         channel: gtk::SpinButton::with_range(1., 196., 1.),
         idle: gtk::SpinButton::with_range(0., 240., 5.),
     });
-    let show = gtk::ToggleButton::with_label("Hiện");
+    let show = gtk::ToggleButton::with_label(tr!("Show"));
     let pass_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     pass_row.append(&form.password);
     pass_row.append(&show);
@@ -178,19 +179,19 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         let pw = form.password.clone();
         show.connect_toggled(move |b| {
             pw.set_visibility(b.is_active());
-            b.set_label(if b.is_active() { "Ẩn" } else { "Hiện" });
+            b.set_label(if b.is_active() { tr!("Hide") } else { tr!("Show") });
         });
         let pw = form.password.clone();
         form.open.connect_toggled(move |b| pw.set_sensitive(!b.is_active()));
     }
     for (i, (text, w)) in [
-        ("Tên profile", form.name.clone().upcast::<gtk::Widget>()),
+        (tr!("Profile name"), form.name.clone().upcast::<gtk::Widget>()),
         ("SSID", form.ssid.clone().upcast()),
-        ("Mật khẩu", pass_row.clone().upcast()),
+        (tr!("Password"), pass_row.clone().upcast()),
         ("", form.open.clone().upcast()),
-        ("Băng tần", form.band.clone().upcast()),
-        ("Kênh", form.channel.clone().upcast()),
-        ("Tự tắt sau (phút, 0 = không)", form.idle.clone().upcast()),
+        (tr!("Band"), form.band.clone().upcast()),
+        (tr!("Channel"), form.channel.clone().upcast()),
+        (tr!("Auto-off after (minutes, 0 = never)"), form.idle.clone().upcast()),
     ]
     .into_iter()
     .enumerate()
@@ -202,10 +203,10 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     }
     prof_card.append(&grid);
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let save = gtk::Button::with_label("Lưu profile");
+    let save = gtk::Button::with_label(tr!("Save profile"));
     save.add_css_class("suggested-action");
-    let delete = gtk::Button::with_label("Xoá");
-    let import = gtk::Button::with_label("Nhập từ wifi-hotspot");
+    let delete = gtk::Button::with_label(tr!("Delete"));
+    let import = gtk::Button::with_label(tr!("Import from wifi-hotspot"));
     for b in [&save, &delete, &import] {
         buttons.append(b);
     }
@@ -235,7 +236,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             match r {
                 Ok(()) => {
                     ui.borrow().hotspots.save();
-                    msg.set_label(&format!("Đã lưu \"{name}\"."));
+                    msg.set_label(&tr!("Saved \"{}\".", name));
                     refresh();
                 }
                 Err(e) => msg.set_label(&e),
@@ -251,7 +252,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             match r {
                 Ok(()) => {
                     ui.borrow().hotspots.save();
-                    msg.set_label(&format!("Đã xoá \"{name}\"."));
+                    msg.set_label(&tr!("Deleted \"{}\".", name));
                     refresh();
                 }
                 Err(e) => msg.set_label(&e),
@@ -264,14 +265,14 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             let Some(ui) = weak.upgrade() else { return };
             let Some(path) = dirs::home_dir().map(|h| h.join(WIFI_HOTSPOT_PROFILES)) else { return };
             if !path.exists() {
-                msg.set_label(&format!("Không thấy {}", path.display()));
+                msg.set_label(&tr!("Not found: {}", path.display()));
                 return;
             }
             let (n, skipped) = ui.borrow_mut().hotspots.import(&path);
             ui.borrow().hotspots.save();
-            let mut t = format!("Đã nhập {n} profile.");
+            let mut t = tr!("Imported {} profile(s).", n);
             if !skipped.is_empty() {
-                t.push_str(&format!(" Bỏ qua: {}", skipped.join("; ")));
+                t.push_str(&tr!(" Skipped: {}", skipped.join("; ")));
             }
             msg.set_label(&t);
             refresh();
@@ -334,20 +335,20 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             choose.set_sensitive(active.is_none() && !u.hotspot_busy);
             match (active, u.hotspot_busy, &u.helper) {
                 (_, true, _) => {
-                    status.set_label("Đang xử lý…");
-                    detail.set_label("Bật hotspot mất vài giây.");
+                    status.set_label(tr!("Working…"));
+                    detail.set_label(tr!("Starting the hotspot takes a few seconds."));
                 }
                 (_, _, None) => {
-                    status.set_label("Chưa có helper");
-                    detail.set_label("Cần cài helper để bật hotspot (make install-helper).");
+                    status.set_label(tr!("No helper"));
+                    detail.set_label(tr!("The helper is needed to start the hotspot (make install-helper)."));
                 }
                 (Some(h), _, _) => {
-                    status.set_label(&format!("Đang phát \"{}\"", h.ssid));
-                    detail.set_label(&format!("Profile {} · {} · {} thiết bị", h.profile, h.address, h.clients.len()));
+                    status.set_label(&tr!("Broadcasting \"{}\"", h.ssid));
+                    detail.set_label(&tr!("Profile {} · {} · {} device(s)", h.profile, h.address, h.clients.len()));
                 }
                 (None, _, _) => {
-                    status.set_label("Tắt");
-                    detail.set_label("Chọn profile rồi bật công tắc.");
+                    status.set_label(tr!("Off"));
+                    detail.set_label(tr!("Choose a profile, then turn on the switch."));
                 }
             }
             // QR theo profile đang phát, hoặc profile đang chọn
@@ -360,7 +361,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                         .and_then(|n| u.hotspots.profiles.get(n))
                 });
             *qr_text.borrow_mut() = shown.map(wifi_qr_text).unwrap_or_default();
-            qr_note.set_label(shown.map_or("", |p| if p.password.is_empty() { "Mạng mở" } else { "WPA2" }));
+            qr_note.set_label(shown.map_or("", |p| if p.password.is_empty() { tr!("Open network") } else { "WPA2" }));
             qr.queue_draw();
             while let Some(c) = dev_list.first_child() {
                 dev_list.remove(&c);
@@ -368,7 +369,7 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             match active {
                 Some(h) if !h.clients.is_empty() => {
                     for c in &h.clients {
-                        let name = if c.host == "?" { "(không tên)" } else { &c.host };
+                        let name = if c.host == "?" { tr!("(no name)") } else { &c.host };
                         let l = label(
                             &format!("{name}   {}   {}   {}   {}", c.ip, c.mac, c.signal, c.time),
                             "qk-dim",
@@ -377,8 +378,8 @@ pub(super) fn build(ui: &Shared) -> PageUi {
                         dev_list.append(&l);
                     }
                 }
-                Some(_) => dev_list.append(&label("Chưa có thiết bị nào.", "qk-dim")),
-                None => dev_list.append(&label("Bật hotspot để xem thiết bị.", "qk-dim")),
+                Some(_) => dev_list.append(&label(tr!("No devices yet."), "qk-dim")),
+                None => dev_list.append(&label(tr!("Turn on the hotspot to see devices."), "qk-dim")),
             }
             if let Some(l) = dev_list.last_child() {
                 l.set_halign(gtk::Align::Start);

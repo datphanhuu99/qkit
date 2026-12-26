@@ -206,7 +206,7 @@ pub fn command(request: &Request, wait: Duration) -> Result<String, String> {
         Err(_) => Err(NOT_INSTALLED.into()),
     }
 }
-pub const NOT_INSTALLED: &str = "Helper chưa cài hoặc chưa chạy (make install-helper)";
+pub const NOT_INSTALLED: &str = "Helper is not installed or not running (make install-helper)";
 
 /// Phiên bản helper nếu đã cài và chạy.
 pub fn helper_version() -> Option<String> {
@@ -240,7 +240,7 @@ mod tests {
         )
         .unwrap();
         let Request::Hotspot(HotspotCmd::On { profile, .. }) = r else {
-            panic!("không phải hotspot on");
+            panic!("not hotspot on");
         };
         assert_eq!(profile.ap_interface, "ap0");
         assert_eq!(profile.channel, 149);

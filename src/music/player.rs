@@ -1,5 +1,6 @@
 //! Tiến trình phát không cửa sổ: mpv (ưu tiên, chỉnh âm lượng/tắt tiếng qua IPC) hoặc ffplay.
 //! Tạm dừng = SIGSTOP/SIGCONT nhóm tiến trình (cùng cách cho cả hai). Thả đối tượng = dừng phát.
+use crate::tr;
 use std::{
     io::Write,
     os::unix::{net::UnixStream, process::CommandExt},
@@ -21,7 +22,9 @@ impl Backend {
         }
     }
 }
-pub const NO_PLAYER: &str = "Cần mpv hoặc ffplay để phát nhạc: sudo apt install mpv";
+pub fn no_player() -> &'static str {
+    tr!("mpv or ffplay is needed to play music: sudo apt install mpv")
+}
 
 pub fn detect() -> Option<(Backend, PathBuf)> {
     [Backend::Mpv, Backend::Ffplay]
@@ -109,7 +112,7 @@ impl Player {
         }
         let child = cmd
             .spawn()
-            .map_err(|e| format!("không chạy được {}: {e}", backend.program()))?;
+            .map_err(|e| tr!("cannot run {}: {}", backend.program(), e))?;
         Ok(Self {
             child,
             backend,
@@ -145,7 +148,7 @@ impl Player {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        let mut s = s.ok_or("không nối được mpv IPC")?;
+        let mut s = s.ok_or(tr!("cannot connect to mpv IPC"))?;
         for cmd in [
             format!(r#"{{"command":["set_property","volume",{}]}}"#, volume.min(100)),
             format!(r#"{{"command":["set_property","mute",{muted}]}}"#),

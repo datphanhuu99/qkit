@@ -70,7 +70,7 @@ fn done(r: &Runner, what: &str) -> Response {
         msg.push_str(&r.log.join("\n"));
     }
     if !r.warnings.is_empty() {
-        msg.push_str("\nLưu ý: ");
+        msg.push_str("\nNote: ");
         msg.push_str(&r.warnings.join("; "));
     }
     Response::Ok(msg)
@@ -90,7 +90,7 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
             match ec.read() {
                 Ok(s) => json(&s),
                 Err(e) if !ec.available() => fail(format!(
-                    "EC không khả dụng ({e}); cần module ec_sys write_support=1"
+                    "EC unavailable ({e}); the ec_sys module with write_support=1 is required"
                 )),
                 Err(e) => fail(e),
             }
@@ -100,7 +100,7 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
             let (mut r, mut st) = (ctx.runner(), ctx.state());
             match power::apply_mode(&mut r, &mut st, mode, user, false).and_then(|()| ctx.save(&st))
             {
-                Ok(()) => done(&r, &format!("Đã chuyển chế độ {mode:?}")),
+                Ok(()) => done(&r, &format!("Switched to mode {mode:?}")),
                 Err(e) => fail(e),
             }
         }
@@ -114,7 +114,7 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
         Request::GpuLoad => {
             let mut r = ctx.runner();
             match power::load_nvidia(&mut r) {
-                Ok(()) => done(&r, "Đã bật driver NVIDIA."),
+                Ok(()) => done(&r, "NVIDIA driver loaded."),
                 Err(e) => fail(e),
             }
         }
@@ -152,7 +152,7 @@ fn ec_command(ctx: &Ctx, st: &mut State, cmd: &EcCommand) -> Result<String, Stri
         EcCommand::Curve(v) => ec::validate(v)?,
         EcCommand::Battery(p) if !(ec::BATTERY_MIN..=ec::BATTERY_MAX).contains(p) => {
             return Err(format!(
-                "ngưỡng sạc phải {}..{}%",
+                "charge limit must be {}..{}%",
                 ec::BATTERY_MIN,
                 ec::BATTERY_MAX
             ));
@@ -167,17 +167,17 @@ fn ec_command(ctx: &Ctx, st: &mut State, cmd: &EcCommand) -> Result<String, Stri
             ec.write_curve(v)?;
             st.fan = Some(v.clone());
             st.cooler = v[0] == ec::COOLER;
-            Ok("Đã áp dụng đường cong quạt".into())
+            Ok("Fan curve applied".into())
         }
         EcCommand::CoolerBoost(on) => {
             ec.cooler_boost(*on)?;
             st.cooler = *on;
-            Ok(format!("Cooler Boost {}", if *on { "bật" } else { "tắt" }))
+            Ok(format!("Cooler Boost {}", if *on { "on" } else { "off" }))
         }
         EcCommand::Battery(p) => {
             ec.set_battery(*p)?;
             st.battery = Some(*p);
-            Ok(format!("Ngưỡng sạc {p}%"))
+            Ok(format!("Charge limit {p}%"))
         }
     }
 }
@@ -200,7 +200,7 @@ pub fn reapply(ctx: &Ctx) -> Vec<String> {
         if let Some(v) = &st.fan
             && let Err(e) = ec.write_curve(v)
         {
-            notes.push(format!("quạt: {e}"));
+            notes.push(format!("fan: {e}"));
         }
         if st.cooler && let Err(e) = ec.cooler_boost(true) {
             notes.push(format!("cooler boost: {e}"));

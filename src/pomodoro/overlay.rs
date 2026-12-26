@@ -1,3 +1,4 @@
+use qkit::tr;
 use crate::{
     app::{
         Shared, dispatch,
@@ -29,7 +30,7 @@ pub(crate) fn sync_overlays(ui: &Shared) {
         };
         let window = gtk::Window::builder()
             .application(&u.app)
-            .title("Time for a break")
+            .title(tr!("Time for a break"))
             .decorated(false)
             .build();
         window.add_css_class("break-overlay");
@@ -68,9 +69,9 @@ pub(crate) fn sync_overlays(ui: &Shared) {
             let _ = cr.stroke();
         });
         content.append(&cup);
-        content.append(&label("Break Time", "break-title"));
+        content.append(&label(tr!("Break Time"), "break-title"));
         let subtitle = label(
-            "Let's relax — look away from the screen, stretch, breathe.",
+            tr!("Let's relax — look away from the screen, stretch, breathe."),
             "break-subtitle",
         );
         subtitle.set_wrap(true);
@@ -118,13 +119,13 @@ pub(crate) fn sync_overlays(ui: &Shared) {
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         controls.set_halign(gtk::Align::Center);
         let snooze = gtk::Button::with_label("☾  Snooze 5m");
-        let skip = gtk::Button::with_label("ϟ  Back to focus");
+        let skip = gtk::Button::with_label(tr!("ϟ  Back to focus"));
         for b in [&snooze, &skip] {
             b.add_css_class("break-action");
             controls.append(b);
         }
         content.append(&controls);
-        let hint = label("Press Esc to get back to focus", "break-hint");
+        let hint = label(tr!("Press Esc to get back to focus"), "break-hint");
         hint.set_margin_top(26);
         content.append(&hint);
         window.set_child(Some(&content));

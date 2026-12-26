@@ -1,6 +1,6 @@
 # QKit — hướng dẫn agent
 
-Rust + GTK4, tray (ksni, feature `ayatana` để hiện chữ cạnh icon). Plan + bài học: `/mnt/workspace/datphan/managerProject/projects/qkit.md`.
+Rust + GTK4, tray (ksni, feature `ayatana` để hiện chữ cạnh icon).
 
 ## Bản đồ
 - `src/app/` cửa sổ GTK (`fallback.rs` = cửa sổ sidebar, `pages/` mỗi trang, `monitor.rs` vòng đo, `theme.css` token dark), `src/tray/` icon tray (`badge.rs` Hub icon + cuộn/nhấp giữa, `src/app/quick.rs` bước cuộn debounce, `config.rs` `~/.config/qkit/tray.json`)

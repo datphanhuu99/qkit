@@ -74,6 +74,19 @@ impl Runner {
         }
         exec(args, check, Duration::from_secs(30))
     }
+    /// Như `run` nhưng chờ lâu hơn (prime-select chạy update-initramfs, có thể mất vài phút).
+    pub fn run_slow(&mut self, args: &[&str], check: bool, timeout: Duration) -> Result<String, String> {
+        self.log.push(
+            args.iter()
+                .map(|a| shell_quote(a))
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+        if self.dry_run {
+            return Ok(String::new());
+        }
+        exec(args, check, timeout)
+    }
     /// Lệnh tự chạy nền (hostapd -B, dnsmasq): không giữ pipe, chỉ chờ lệnh khởi động xong.
     pub fn daemon(&mut self, args: &[&str]) -> Result<(), String> {
         self.log.push(

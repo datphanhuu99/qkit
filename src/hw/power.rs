@@ -207,7 +207,11 @@ pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<()
     if !r.which("prime-select") {
         return Err("thiếu prime-select (cài nvidia-prime)".into());
     }
-    r.run(&["prime-select", gpu_arg(mode)], true)?;
+    r.run_slow(
+        &["prime-select", gpu_arg(mode)],
+        true,
+        std::time::Duration::from_secs(600),
+    )?;
     state.gpu = Some(mode);
     Ok(())
 }

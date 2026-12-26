@@ -334,7 +334,13 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 return;
             }
             Command::Gpu(mode) => {
-                actions::helper_call(ui, Request::Gpu(mode), Duration::from_secs(60), |ui, r| {
+                actions::notify(
+                    ui,
+                    "gpu",
+                    "QKit: đang đổi GPU",
+                    "Ubuntu đang cập nhật initramfs, có thể mất 1–3 phút.",
+                );
+                actions::helper_call(ui, Request::Gpu(mode), Duration::from_secs(660), |ui, r| {
                     if r.is_ok() {
                         actions::notify(
                             ui,

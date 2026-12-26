@@ -134,7 +134,7 @@ mod tests {
         fs::write(
             &f,
             r#"{"home":{"allow_sunshine":true,"allow_tailscale":true,"ap_interface":"ap0","band":"2.4","channel":6,
-                "password":"12345678","ssid":"Dat-Local","static_leases":{"ac:c1:ee:2f:4c:96":"10.42.0.200"},
+                "password":"12345678","ssid":"QKit-Test","static_leases":{"02:00:00:00:00:01":"10.42.0.200"},
                 "subnet":"10.42.0.0/24","upstream_interface":"wlo1"},
                "bad":{"ssid":"","password":"x"}}"#,
         )

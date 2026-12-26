@@ -696,8 +696,8 @@ mod tests {
 
     fn profile() -> HotspotProfile {
         serde_json::from_str(
-            r#"{"ssid":"Dat-Local","password":"secretpass","band":"2.4","channel":6,
-                "static_leases":{"ac:c1:ee:2f:4c:96":"10.42.0.200"}}"#,
+            r#"{"ssid":"QKit-Test","password":"secretpass","band":"2.4","channel":6,
+                "static_leases":{"02:00:00:00:00:01":"10.42.0.200"}}"#,
         )
         .unwrap()
     }
@@ -797,8 +797,8 @@ mod tests {
         assert_eq!(parse_channel("\tchannel 6 (2437 MHz), width: 20 MHz"), Some((6, "2.4")));
         assert!(concurrent_ok("valid interface combinations:\n * #{ managed } <= 1, #{ AP } <= 1\n"));
         assert!(!concurrent_ok("valid interface combinations:\n * #{ managed } <= 2\n"));
-        let dump = "Station AC:C1:EE:2F:4C:96 (on ap0)\n\tconnected time:\t3725 seconds\n\tsignal:  \t-52 dBm\nStation 11:22:33:44:55:66 (on ap0)\n\tsignal: -70 [-70] dBm\n";
-        let leases = "1700000000 ac:c1:ee:2f:4c:96 10.42.0.200 phone 01:ac\n";
+        let dump = "Station 02:00:00:00:00:01 (on ap0)\n\tconnected time:\t3725 seconds\n\tsignal:  \t-52 dBm\nStation 11:22:33:44:55:66 (on ap0)\n\tsignal: -70 [-70] dBm\n";
+        let leases = "1700000000 02:00:00:00:00:01 10.42.0.200 phone 01:ac\n";
         let c = parse_clients(dump, leases);
         assert_eq!(c.len(), 2);
         assert_eq!((c[0].ip.as_str(), c[0].host.as_str(), c[0].time.as_str()), ("10.42.0.200", "phone", "1h02m"));
@@ -811,7 +811,7 @@ mod tests {
         let dirs = Dirs::new(d.path());
         let mut r = Runner::new(true);
         let msg = activate(&mut r, &dirs, "home", &profile()).unwrap();
-        assert!(msg.contains("Dat-Local"));
+        assert!(msg.contains("QKit-Test"));
         let log = r.log.join("\n");
         let order = [
             "iw dev wlo1 interface add ap0 type __ap",
@@ -819,7 +819,7 @@ mod tests {
             "ip address add 10.42.0.1/24 dev ap0",
             "hostapd -B",
             "dnsmasq --conf-file=/dev/null",
-            "--dhcp-host=ac:c1:ee:2f:4c:96,10.42.0.200",
+            "--dhcp-host=02:00:00:00:00:01,10.42.0.200",
             "sysctl -w net.ipv4.ip_forward=1",
             "MASQUERADE",
             "ufw allow in on ap0",

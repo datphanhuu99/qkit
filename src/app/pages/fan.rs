@@ -319,6 +319,8 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     manage.set_column_spacing(8);
     manage.set_row_spacing(8);
     manage.set_homogeneous(false);
+    manage.set_max_children_per_line(6);
+    manage.set_hexpand(true);
     let new = small_button("Tạo profile mới");
     let dup = small_button("Nhân bản");
     let rename = small_button("Đổi tên");

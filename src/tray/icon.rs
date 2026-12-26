@@ -41,6 +41,7 @@ fn spark(size: i32) -> ksni::Icon {
 
 const NORMAL: [u8; 3] = [0xee, 0xf1, 0xf7];
 const ALERT: [u8; 3] = [0xff, 0x5c, 0x5c];
+const DIM: [u8; 3] = [0x6b, 0x72, 0x80];
 pub(super) fn tint(alert: bool) -> [u8; 3] {
     if alert { ALERT } else { NORMAL }
 }
@@ -71,18 +72,6 @@ fn glyph(rgb: [u8; 3], draw: impl Fn(&cairo::Context)) -> Vec<ksni::Icon> {
         .into()
 }
 
-pub(super) fn thermometer(alert: bool) -> Vec<ksni::Icon> {
-    glyph(tint(alert), |cr| {
-        cr.arc(8., 12.2, 3.2, 0., 2. * std::f64::consts::PI);
-        cr.fill().unwrap();
-        cr.set_line_width(3.);
-        cr.set_line_cap(cairo::LineCap::Round);
-        cr.move_to(8., 3.2);
-        cr.line_to(8., 11.);
-        cr.stroke().unwrap();
-    })
-}
-
 pub(super) fn bolt() -> Vec<ksni::Icon> {
     glyph(NORMAL, |cr| {
         cr.move_to(9.5, 1.5);
@@ -96,8 +85,8 @@ pub(super) fn bolt() -> Vec<ksni::Icon> {
     })
 }
 
-pub(super) fn fan() -> Vec<ksni::Icon> {
-    glyph(NORMAL, |cr| {
+pub(super) fn fan(alert: bool) -> Vec<ksni::Icon> {
+    glyph(tint(alert), |cr| {
         cr.translate(8., 8.);
         for _ in 0..3 {
             // Mỗi cánh là một giọt nước quay quanh tâm.
@@ -112,8 +101,8 @@ pub(super) fn fan() -> Vec<ksni::Icon> {
     })
 }
 
-pub(super) fn wifi() -> Vec<ksni::Icon> {
-    glyph(NORMAL, |cr| {
+pub(super) fn wifi(dim: bool) -> Vec<ksni::Icon> {
+    glyph(if dim { DIM } else { NORMAL }, |cr| {
         cr.set_line_width(1.8);
         cr.set_line_cap(cairo::LineCap::Round);
         // Ba cung sóng + chấm, đáy tại (8, 13).

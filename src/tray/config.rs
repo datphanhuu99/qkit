@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 
-/// Chữ hiện cạnh icon 🌡.
+/// Chữ nhiệt độ hiện cạnh tên profile trên icon quạt.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ThermalLabel {
@@ -71,17 +71,6 @@ impl Icons {
     }
 }
 
-/// Chữ cạnh icon nhiệt.
-pub fn thermal_text(mode: ThermalLabel, temp: Option<u32>, cpu: Option<u32>) -> String {
-    match (mode, temp, cpu) {
-        (ThermalLabel::None, ..) => String::new(),
-        (ThermalLabel::Temp, Some(t), _) | (ThermalLabel::Both, Some(t), None) => format!("{t}°"),
-        (ThermalLabel::Cpu, _, Some(c)) | (ThermalLabel::Both, None, Some(c)) => format!("{c}%"),
-        (ThermalLabel::Both, Some(t), Some(c)) => format!("{t}° {c}%"),
-        _ => String::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,12 +79,5 @@ mod tests {
     fn missing_fields_default_to_visible() {
         let i: Icons = serde_json::from_str(r#"{"power":false}"#).unwrap();
         assert!(i.thermal && i.launcher && !i.power && i.alert_temp == 90);
-    }
-    #[test]
-    fn label_follows_choice() {
-        assert_eq!(thermal_text(ThermalLabel::Both, Some(44), Some(2)), "44° 2%");
-        assert_eq!(thermal_text(ThermalLabel::Temp, Some(44), Some(2)), "44°");
-        assert_eq!(thermal_text(ThermalLabel::Cpu, Some(44), Some(2)), "2%");
-        assert_eq!(thermal_text(ThermalLabel::None, Some(44), Some(2)), "");
     }
 }

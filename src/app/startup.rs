@@ -71,6 +71,7 @@ pub(crate) fn build(app: &gtk::Application) {
         capturing: false,
         tray,
         hub,
+        quick: Default::default(),
         prefs: tray::config::Icons::load(),
         sampler: Sampler::new(),
         history: History::default(),

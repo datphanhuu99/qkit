@@ -88,6 +88,10 @@ pub enum Command {
     MusicMute,
     MusicStop,
     PowerCycle,
+    /// Cuộn trên icon: ±1 bước âm lượng / profile quạt / chế độ power.
+    MusicVolume(i32),
+    FanStep(i32),
+    PowerStep(i32),
     HotspotToggle,
     Power(qkit::helper_proto::PowerMode),
     Gpu(qkit::helper_proto::GpuMode),

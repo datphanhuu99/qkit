@@ -3,7 +3,7 @@
 use super::{Shared, Ui, music::PlayState};
 use crate::tray::{
     Action, BadgeKind, BadgeView, Command,
-    config::{Icons, thermal_text},
+    config::{Icons, ThermalLabel},
 };
 use gtk::{gio, glib, prelude::*};
 use qkit::{
@@ -28,29 +28,6 @@ impl Ui {
         }
     }
 
-    fn thermal_view(&self) -> BadgeView {
-        let s = &self.sample;
-        let p = &self.prefs;
-        let mut info = vec![
-            format!(
-                "Nhiệt CPU: {}",
-                s.temp.map_or("?".into(), |c| format!("{c}°C"))
-            ),
-            format!("CPU: {}", s.cpu.map_or("?".into(), |c| format!("{c}%"))),
-        ];
-        if self.alert.active {
-            info.insert(0, format!("Nóng! Từ {}°C", p.alert_temp));
-        }
-        BadgeView {
-            visible: p.thermal,
-            label: thermal_text(p.thermal_label, s.temp, s.cpu),
-            guide: "100° 100%".into(),
-            info,
-            actions: vec![],
-            alert: self.alert.active,
-        }
-    }
-
     /// Profile đang dùng: cái người dùng chọn gần nhất, nếu không thì cái trùng đúng EC hiện tại.
     pub(crate) fn active_profile(&self) -> Option<String> {
         if self.fans.active.is_some() {
@@ -69,7 +46,8 @@ impl Ui {
 
     fn music_view(&self) -> BadgeView {
         let m = &self.music;
-        if !m.active() {
+        let tip = "Nhấp giữa: phát/tạm dừng · cuộn: âm lượng · nhấp trái: menu".to_string();
+        if m.list.is_empty() {
             return BadgeView::default();
         }
         let title = m.title();
@@ -82,9 +60,23 @@ impl Ui {
         };
         BadgeView {
             visible: self.prefs.music,
-            label: if title.chars().count() > 16 { format!("{short}…") } else { short },
+            label: if self.quick.vol_flash.is_some_and(|t| t.elapsed() < Duration::from_secs(3)) {
+                format!("{}%", m.volume)
+            } else if !m.active() {
+                String::new()
+            } else if title.chars().count() > 16 {
+                format!("{short}…")
+            } else {
+                short
+            },
             guide: String::new(),
-            info: vec![format!("{}: {title}", if playing { "Đang phát" } else { "Tạm dừng" })],
+            tip,
+            dim: !m.active(),
+            info: vec![if m.active() {
+                format!("{}: {title}", if playing { "Đang phát" } else { "Tạm dừng" })
+            } else {
+                format!("Chưa phát · âm lượng {}%", m.volume)
+            }],
             actions: vec![
                 act(if playing { "Tạm dừng" } else { "Phát" }, Command::MusicToggle),
                 act("Bài kế", Command::MusicNext),
@@ -101,8 +93,20 @@ impl Ui {
     }
 
     fn hotspot_view(&self) -> BadgeView {
+        let tip = "Nhấp giữa: bật/tắt hotspot (profile gần nhất) · nhấp trái: menu".to_string();
         let Some(h) = self.hotspot.as_ref().filter(|h| h.active) else {
-            return BadgeView::default();
+            return BadgeView {
+                visible: self.prefs.hotspot,
+                tip,
+                dim: true,
+                info: vec!["Hotspot đang tắt".into()],
+                actions: vec![Action {
+                    label: "Bật hotspot".into(),
+                    command: Command::HotspotToggle,
+                    checked: None,
+                }],
+                ..BadgeView::default()
+            };
         };
         let mut info = vec![
             format!("Đang phát \"{}\" (profile {})", h.ssid, h.profile),
@@ -119,35 +123,56 @@ impl Ui {
             visible: self.prefs.hotspot,
             label: h.clients.len().to_string(),
             guide: "99".into(),
+            tip,
             info,
             actions: vec![Action {
                 label: "Tắt hotspot".into(),
                 command: Command::HotspotOff,
                 checked: None,
             }],
-            alert: false,
+            ..BadgeView::default()
         }
     }
 
     fn fan_view(&self) -> BadgeView {
+        let s = &self.sample;
+        let p = &self.prefs;
+        let temp = if p.thermal && p.thermal_label != ThermalLabel::None {
+            s.temp.map_or(String::new(), |t| format!("{t}° "))
+        } else {
+            String::new()
+        };
         let mut v = BadgeView {
-            visible: self.prefs.fan,
-            guide: "Performance".into(),
+            visible: p.fan,
+            guide: "100° Performance".into(),
+            tip: "Cuộn: đổi profile quạt · nhấp giữa: Cooler Boost · nhấp trái: menu".into(),
+            alert: self.alert.active,
+            label: temp.trim_end().to_string(),
+            info: vec![
+                format!("Nhiệt CPU: {}", s.temp.map_or("?".into(), |c| format!("{c}°C"))),
+                format!("CPU: {}", s.cpu.map_or("?".into(), |c| format!("{c}%"))),
+            ],
             ..BadgeView::default()
         };
+        if self.alert.active {
+            v.info.insert(0, format!("Nóng! Từ {}°C", p.alert_temp));
+        }
         let Some(Ok(ec)) = &self.ec else {
-            v.info = vec!["Cần helper (make install-helper)".into()];
+            v.info.push("Quạt: cần helper (make install-helper)".into());
             return v;
         };
         let active = self.active_profile();
         let name = active
             .clone()
             .unwrap_or_else(|| qkit::fan::mode_name(ec.mode).to_string());
-        v.label = if ec.cooler { "Boost".into() } else { name.clone() };
-        v.info = vec![
-            format!("Profile: {name}"),
-            format!("Quạt: CPU {} · GPU {} v/p", ec.cpu_rpm, ec.gpu_rpm),
-        ];
+        let shown = match self.quick.fan.and_then(|i| self.fans.profiles.get(i)) {
+            Some(p) => format!("{} …", p.name),
+            None if ec.cooler => "Boost".into(),
+            None => name.clone(),
+        };
+        v.label = format!("{temp}{shown}");
+        v.info.push(format!("Profile: {name}"));
+        v.info.push(format!("Quạt: CPU {} · GPU {} v/p", ec.cpu_rpm, ec.gpu_rpm));
         for (i, p) in self.fans.profiles.iter().enumerate() {
             v.actions.push(Action {
                 label: p.name.clone(),
@@ -166,7 +191,8 @@ impl Ui {
     fn power_view(&self) -> BadgeView {
         let mut v = BadgeView {
             visible: self.prefs.power,
-            guide: "Perf".into(),
+            guide: "Perf …".into(),
+            tip: "Cuộn hoặc nhấp giữa: đổi Eco/Balanced/Performance · nhấp trái: menu".into(),
             ..BadgeView::default()
         };
         let Some(ps) = &self.power else {
@@ -178,7 +204,10 @@ impl Ui {
             PowerMode::Balanced => "Bal",
             PowerMode::Performance => "Perf",
         };
-        v.label = ps.mode.map_or(String::new(), |m| mode_name(m).into());
+        v.label = match self.quick.power {
+            Some(m) => format!("{} …", mode_name(m)),
+            None => ps.mode.map_or(String::new(), |m| mode_name(m).into()),
+        };
         v.info = vec![
             format!("Chế độ: {}", ps.mode.map_or("chưa chọn", |m| power_title(m))),
             format!("GPU: {}", ps.gpu_active.map_or("?", gpu_title)),
@@ -213,7 +242,6 @@ impl Ui {
             None => "Helper: chưa cài (make install-helper)".into(),
         };
         let wanted = [
-            (BadgeKind::Thermal, self.thermal_view()),
             (BadgeKind::Power, self.power_view()),
             (BadgeKind::Fan, self.fan_view()),
             (BadgeKind::Hotspot, self.hotspot_view()),
@@ -222,6 +250,7 @@ impl Ui {
                 BadgeKind::Launcher,
                 BadgeView {
                     visible: p.launcher,
+                    tip: "Nhấp giữa hoặc nhấp trái > Mở QKit: mở cửa sổ".into(),
                     info: vec![helper],
                     ..BadgeView::default()
                 },

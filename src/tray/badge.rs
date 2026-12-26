@@ -11,7 +11,6 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind {
-    Thermal,
     Power,
     Fan,
     Hotspot,
@@ -21,7 +20,6 @@ pub enum Kind {
 impl Kind {
     fn slug(self) -> &'static str {
         match self {
-            Kind::Thermal => "thermal",
             Kind::Power => "power",
             Kind::Fan => "fan",
             Kind::Hotspot => "hotspot",
@@ -31,19 +29,37 @@ impl Kind {
     }
     fn page(self) -> Page {
         match self {
-            Kind::Thermal | Kind::Launcher => Page::Overview,
+            Kind::Launcher => Page::Overview,
             Kind::Power => Page::Perf,
             Kind::Fan => Page::Fan,
             Kind::Hotspot => Page::Hotspot,
             Kind::Music => Page::Music,
         }
     }
-    fn icons(self, alert: bool) -> Vec<ksni::Icon> {
+    /// Lệnh khi nhấp giữa; `None` = mở cửa sổ QKit.
+    fn middle_click(self) -> Option<Command> {
         match self {
-            Kind::Thermal => icon::thermometer(alert),
+            Kind::Music => Some(Command::MusicToggle),
+            Kind::Fan => Some(Command::CoolerBoost),
+            Kind::Hotspot => Some(Command::HotspotToggle),
+            Kind::Power => Some(Command::PowerCycle),
+            Kind::Launcher => None,
+        }
+    }
+    /// Lệnh khi cuộn. GNOME gửi delta âm khi cuộn lên, nên đảo dấu: cuộn lên = tăng.
+    fn scroll(self, dir: i32) -> Option<Command> {
+        match self {
+            Kind::Music => Some(Command::MusicVolume(-dir)),
+            Kind::Fan => Some(Command::FanStep(-dir)),
+            Kind::Power => Some(Command::PowerStep(-dir)),
+            _ => None,
+        }
+    }
+    fn icons(self, alert: bool, dim: bool) -> Vec<ksni::Icon> {
+        match self {
             Kind::Power => icon::bolt(),
-            Kind::Fan => icon::fan(),
-            Kind::Hotspot => icon::wifi(),
+            Kind::Fan => icon::fan(alert),
+            Kind::Hotspot => icon::wifi(dim),
             Kind::Music => icon::note(),
             Kind::Launcher => icon::launcher(),
         }
@@ -67,6 +83,8 @@ pub struct View {
     pub info: Vec<String>,
     pub actions: Vec<Action>,
     pub alert: bool,
+    pub dim: bool,
+    pub tip: String,
 }
 
 pub struct Badge {
@@ -100,8 +118,29 @@ impl ksni::Tray for Badge {
     fn activate(&mut self, _: i32, _: i32) {
         self.show();
     }
+    // Nhấp giữa: thao tác nhanh theo icon (nhạc play/pause, quạt Cooler Boost, hotspot bật/tắt).
     fn secondary_activate(&mut self, _: i32, _: i32) {
-        self.show();
+        match self.kind.middle_click() {
+            Some(c) => {
+                let _ = self.sender.unbounded_send(c);
+            }
+            None => self.show(),
+        }
+    }
+    // Cuộn: nhạc = âm lượng, quạt = đổi profile, power = đổi chế độ.
+    fn scroll(&mut self, delta: i32, orientation: ksni::Orientation) {
+        if orientation != ksni::Orientation::Vertical || delta == 0 {
+            return;
+        }
+        if let Some(c) = self.kind.scroll(delta.signum()) {
+            let _ = self.sender.unbounded_send(c);
+        }
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: self.view.tip.clone(),
+            ..Default::default()
+        }
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let mut items: Vec<MenuItem<Self>> = vec![
@@ -172,15 +211,15 @@ impl Hub {
             if let Some(h) = self.handles.get(&kind) {
                 h.update(move |b| {
                     if b.view != view {
-                        if b.view.alert != view.alert {
-                            b.icons = kind.icons(view.alert);
+                        if b.view.alert != view.alert || b.view.dim != view.dim {
+                            b.icons = kind.icons(view.alert, view.dim);
                         }
                         b.view = view;
                     }
                 });
             } else if let Ok(h) = (Badge {
                 kind,
-                icons: kind.icons(view.alert),
+                icons: kind.icons(view.alert, view.dim),
                 view,
                 sender: self.sender.clone(),
             })
@@ -196,5 +235,23 @@ impl Hub {
         for (_, h) in self.handles.drain() {
             h.shutdown();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scroll_up_raises_and_middle_click_maps() {
+        // GNOME: cuộn lên = delta âm → dir -1 → bước +1.
+        assert_eq!(Kind::Music.scroll(-1), Some(Command::MusicVolume(1)));
+        assert_eq!(Kind::Fan.scroll(1), Some(Command::FanStep(-1)));
+        assert_eq!(Kind::Power.scroll(-1), Some(Command::PowerStep(1)));
+        assert_eq!(Kind::Hotspot.scroll(1), None);
+        assert_eq!(Kind::Music.middle_click(), Some(Command::MusicToggle));
+        assert_eq!(Kind::Fan.middle_click(), Some(Command::CoolerBoost));
+        assert_eq!(Kind::Hotspot.middle_click(), Some(Command::HotspotToggle));
+        assert_eq!(Kind::Launcher.middle_click(), None);
     }
 }

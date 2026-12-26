@@ -4,6 +4,7 @@ mod monitor;
 mod mpris;
 mod music;
 mod pages;
+mod quick;
 pub(crate) mod shortcuts;
 mod startup;
 pub(crate) mod widgets;
@@ -34,6 +35,7 @@ pub(crate) struct Ui {
     pub(crate) timer: Timer,
     tray: Option<ksni::blocking::Handle<tray::Tray>>,
     hub: tray::Hub,
+    pub(crate) quick: quick::Quick,
     pub(crate) prefs: tray::config::Icons,
     sampler: Sampler,
     pub(crate) history: History,
@@ -249,6 +251,11 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 }
                 u.present_fallback();
                 None
+            }
+            Command::MusicVolume(_) | Command::FanStep(_) | Command::PowerStep(_) => {
+                drop(u);
+                quick::command(ui, command);
+                return;
             }
             Command::FanProfile(i) => {
                 if let Some(p) = u.fans.profiles.get(i).cloned() {

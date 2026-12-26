@@ -83,7 +83,9 @@ pub(super) fn build() -> PageUi {
         .build();
     let (cpu, ram, temp) = (Tile::new("CPU"), Tile::new("RAM"), Tile::new(tr!("CPU TEMP")));
     let (gpu, fan, bat) = (Tile::new("GPU"), Tile::new(tr!("FAN")), Tile::new(tr!("BATTERY")));
-    for (i, t) in [&cpu, &ram, &temp, &gpu, &fan, &bat].into_iter().enumerate() {
+    let hw = qkit::sys::Hardware::get();
+    let tiles = [(&cpu, true), (&ram, true), (&temp, true), (&gpu, hw.nvidia), (&fan, hw.msi), (&bat, true)];
+    for (i, (t, _)) in tiles.into_iter().filter(|(_, show)| *show).enumerate() {
         grid.attach(&t.root, (i % 3) as i32, (i / 3) as i32, 1, 1);
     }
     page.append(&grid);

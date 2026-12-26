@@ -55,7 +55,7 @@ impl Fallback {
         stack.set_vexpand(true);
         let mut updates = vec![];
         let mut panel = None;
-        for page in Page::ALL {
+        for page in Page::visible() {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             row.append(&gtk::Image::from_icon_name(page.icon()));
             row.append(&gtk::Label::new(Some(page.title())));
@@ -68,7 +68,7 @@ impl Fallback {
         let weak_stack = stack.downgrade();
         list.connect_row_selected(move |_, row| {
             if let (Some(row), Some(stack)) = (row, weak_stack.upgrade())
-                && let Some(page) = Page::ALL.get(row.index() as usize)
+                && let Some(page) = Page::visible().get(row.index() as usize).copied()
             {
                 stack.set_visible_child_name(page.title());
             }
@@ -139,5 +139,5 @@ impl Fallback {
 }
 
 fn page_index(page: Page) -> i32 {
-    Page::ALL.iter().position(|p| *p == page).unwrap_or(0) as i32
+    Page::visible().iter().position(|p| *p == page).unwrap_or(0) as i32
 }

@@ -37,6 +37,14 @@ pub enum Page {
     Settings,
 }
 impl Page {
+    /// Các trang áp dụng cho máy này (quạt/pin EC chỉ có trên laptop MSI).
+    pub fn visible() -> Vec<Page> {
+        let hw = qkit::sys::Hardware::get();
+        Self::ALL
+            .into_iter()
+            .filter(|p| hw.msi || !matches!(p, Page::Fan | Page::Battery))
+            .collect()
+    }
     pub const ALL: [Page; 9] = [
         Page::Overview,
         Page::Fan,

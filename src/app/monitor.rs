@@ -144,7 +144,7 @@ impl Ui {
             String::new()
         };
         let mut v = BadgeView {
-            visible: p.fan,
+            visible: p.fan && qkit::sys::Hardware::get().msi,
             guide: "100° Performance".into(),
             tip: tr!("Scroll: switch fan profile · middle-click: Cooler Boost · left-click: menu").into(),
             alert: self.alert.active,
@@ -372,7 +372,8 @@ pub(crate) fn tick(ui: &Shared) {
         let (t, limit, enabled) = (u.sample.temp, u.prefs.alert_temp, u.prefs.alert);
         let edge = u.alert.update(t, limit, enabled);
         let mut boost = None;
-        if edge == Edge::Raised && u.prefs.alert_boost {
+        let msi = qkit::sys::Hardware::get().msi;
+        if edge == Edge::Raised && u.prefs.alert_boost && msi {
             boost = Some(true);
             u.boosted = true;
         } else if edge == Edge::Cleared && u.boosted {

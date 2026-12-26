@@ -253,6 +253,12 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 u.present_fallback();
                 None
             }
+            // Quạt/Cooler Boost chỉ có trên laptop MSI: máy khác bỏ qua, không báo lỗi.
+            Command::FanStep(_) | Command::FanProfile(_) | Command::CoolerBoost
+                if !qkit::sys::Hardware::get().msi =>
+            {
+                return;
+            }
             Command::MusicVolume(_) | Command::FanStep(_) | Command::PowerStep(_) => {
                 drop(u);
                 quick::command(ui, command);

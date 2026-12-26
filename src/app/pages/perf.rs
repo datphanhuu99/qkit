@@ -85,8 +85,11 @@ pub(super) fn build(ui: &Shared) -> PageUi {
             b
         })
         .collect();
-    page.append(&heading("GPU"));
-    page.append(&gpu_row);
+    let has_gpu = qkit::sys::Hardware::get().nvidia;
+    if has_gpu {
+        page.append(&heading("GPU"));
+        page.append(&gpu_row);
+    }
     let note = label("", "qk-dim");
     note.set_wrap(true);
     note.set_halign(gtk::Align::Start);
@@ -116,13 +119,13 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         for (b, g) in gpu_buttons.iter().zip(gpus) {
             set_selected(b, chosen == Some(g));
         }
-        let want_nv = ps.is_some_and(|p| p.gpu.or(p.gpu_active).is_some_and(|g| g != GpuMode::Intel));
+        let want_nv = has_gpu && ps.is_some_and(|p| p.gpu.or(p.gpu_active).is_some_and(|g| g != GpuMode::Intel));
         let down = ps.is_some_and(|p| p.nvidia_driver == Some(false) || p.nvidia_smi == Some(false));
         load.set_visible(want_nv && down);
         note.set_label(&match ps {
             None => tr!("The helper is needed to change modes (make install-helper).").to_string(),
             Some(p) => {
-                let mut t = match (p.gpu, p.gpu_active) {
+                let mut t = match (p.gpu.filter(|_| has_gpu), p.gpu_active.filter(|_| has_gpu)) {
                     (Some(want), Some(now)) if want != now => tr!(
                         "GPU {} is selected but the display runs on {}: {}.",
                         gpu_title(want),

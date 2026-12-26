@@ -15,7 +15,10 @@ use std::{
 // ---------- kiểm hợp lệ ----------
 
 fn safe_name(s: &str) -> bool {
+    // Không bắt đầu bằng '-' (tránh bị hiểu là tuỳ chọn của iw/ip/iptables), tối đa 15 ký tự như IFNAMSIZ.
     !s.is_empty()
+        && s.len() <= 32
+        && !s.starts_with(['-', '.'])
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
 }
@@ -80,15 +83,15 @@ pub fn validate(name: &str, p: &HotspotProfile) -> Result<HotspotProfile, String
         ("upstream_interface", &p.upstream_interface),
         ("ap_interface", &p.ap_interface),
     ] {
-        if !safe_name(v) {
+        if !safe_name(v) || v.len() > 15 {
             return Err(format!("{what} is invalid"));
         }
     }
     if !(1..=32).contains(&p.ssid.len()) {
         return Err("SSID must be 1-32 bytes".into());
     }
-    if p.ssid.contains(['\n', '\r']) {
-        return Err("SSID must not contain a line break".into());
+    if p.ssid.chars().any(char::is_control) {
+        return Err("SSID must not contain control characters".into());
     }
     if !p.password.is_empty() {
         if !(8..=63).contains(&p.password.chars().count()) {
@@ -726,6 +729,14 @@ mod tests {
         p.static_leases.insert("aa:bb:cc:dd:ee:ff".into(), "10.43.0.9".into());
         assert!(validate("home", &p).unwrap_err().contains("outside"));
         assert!(validate("../x", &profile()).is_err());
+        let mut p = profile();
+        p.upstream_interface = "-h".into();
+        assert!(validate("home", &p).is_err(), "tên giao diện không được giống tuỳ chọn");
+        p.upstream_interface = "x".repeat(16);
+        assert!(validate("home", &p).is_err());
+        let mut p = profile();
+        p.ssid = "a\0b".into();
+        assert!(validate("home", &p).is_err());
         let mut p = profile();
         p.subnet = "10.42.0.77/24".into();
         assert_eq!(validate("home", &p).unwrap().subnet, "10.42.0.0/24");

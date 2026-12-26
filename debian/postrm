@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+case "$1" in
+remove|purge)
+    rm -f /etc/modprobe.d/qkit-ec_sys.conf /etc/modules-load.d/qkit-ec_sys.conf
+    [ -d /run/systemd/system ] && systemctl daemon-reload || true
+    ;;
+esac
+if [ "$1" = purge ]; then
+    rm -rf /etc/qkit /var/lib/qkit /run/qkit
+fi
+exit 0

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Cài helper root: chọn người dùng được phép gọi, bật ec_sys (chỉ laptop MSI), bật service.
+set -e
+[ "$1" = configure ] || exit 0
+
+CONF=/etc/qkit/helper.conf
+mkdir -p /etc/qkit
+if [ ! -f "$CONF" ]; then
+    uid="${SUDO_UID:-${PKEXEC_UID:-}}"
+    case "$uid" in ''|*[!0-9]*|0) uid="" ;; esac
+    if [ -z "$uid" ]; then
+        uid=$(awk -F: '$3>=1000 && $3<60000 && $7 !~ /(nologin|false)$/ {print $3; exit}' /etc/passwd)
+    fi
+    {
+        echo "# Người dùng được gọi qkit-helper (root luôn được). Thêm dòng allowed_uid=N cho người khác."
+        [ -n "$uid" ] && echo "allowed_uid=$uid"
+    } > "$CONF"
+fi
+chown root:root "$CONF"
+chmod 644 "$CONF"
+
+# Quạt/ngưỡng sạc đi qua EC của laptop MSI: chỉ bật ec_sys ghi được trên máy MSI.
+if grep -qis 'micro-star' /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/board_vendor; then
+    echo 'options ec_sys write_support=1' > /etc/modprobe.d/qkit-ec_sys.conf
+    echo ec_sys > /etc/modules-load.d/qkit-ec_sys.conf
+    modprobe ec_sys write_support=1 2>/dev/null || true
+fi
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl enable qkit-helper.service qkit-helper-resume.service || true
+    systemctl restart qkit-helper.service || true
+fi
+exit 0

@@ -12,6 +12,10 @@ RuntimeDirectoryMode=0755
 StateDirectory=qkit
 NoNewPrivileges=yes
 ProtectControlGroups=yes
+PrivateTmp=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
 # Hotspot cần netlink/iptables; EC và sysfs đi qua file.
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 

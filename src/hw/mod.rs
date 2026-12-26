@@ -44,6 +44,11 @@ impl Ctx {
         s
     }
     /// EC ghi thật khi không dry-run, hoặc khi dry-run nhưng trỏ vào file EC giả (thử giao diện).
+    /// Chỉ ghi EC thật trên laptop MSI (offset của MSI; máy khác ghi sai có thể hỏng EC).
+    fn ec_allowed(&self) -> bool {
+        self.ec_file != std::path::Path::new(ec::EC_FILE)
+            || crate::sys::Hardware::detect_in(&self.root).msi
+    }
     fn ec_live(&self) -> bool {
         !self.dry_run || self.ec_file != std::path::Path::new(ec::EC_FILE)
     }
@@ -85,6 +90,9 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
     match request {
         Request::Ping => Response::Ok("pong".into()),
         Request::Version => Response::Ok(VERSION.into()),
+        Request::Sensors | Request::Ec(_) if !ctx.ec_allowed() => {
+            fail("Not supported on this device (MSI laptop EC required)".into())
+        }
         Request::Sensors => {
             let ec = ec::Ec::new(&ctx.ec_file);
             match ec.read() {
@@ -195,7 +203,7 @@ pub fn reapply(ctx: &Ctx) -> Vec<String> {
     }
     notes.extend(r.warnings.iter().map(|w| format!("power: {w}")));
     notes.extend(r.log);
-    if ctx.ec_live() {
+    if ctx.ec_live() && ctx.ec_allowed() {
         let ec = ec::Ec::new(&ctx.ec_file);
         if let Some(v) = &st.fan
             && let Err(e) = ec.write_curve(v)

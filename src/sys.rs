@@ -300,3 +300,52 @@ mod tests {
         assert_eq!(s.ram_total_mb, Some(2));
     }
 }
+
+/// Phần cứng đặc thù mà QKit điều khiển được. Máy khác thì các trang/icon tương ứng ẩn đi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hardware {
+    /// Laptop MSI: quạt, Cooler Boost, ngưỡng sạc (EC) dùng offset riêng của MSI.
+    pub msi: bool,
+    /// Có GPU NVIDIA (PCI vendor 0x10de).
+    pub nvidia: bool,
+}
+impl Hardware {
+    /// Dò dưới `root` (thật là "/"; test hoặc `QKIT_HW_ROOT` trỏ cây giả).
+    pub fn detect_in(root: &Path) -> Self {
+        let dmi = |f: &str| fs::read_to_string(root.join("sys/class/dmi/id").join(f)).unwrap_or_default();
+        let msi = ["sys_vendor", "board_vendor"]
+            .iter()
+            .any(|f| dmi(f).to_ascii_lowercase().contains("micro-star"));
+        let nvidia = fs::read_dir(root.join("sys/bus/pci/devices"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| fs::read_to_string(e.path().join("vendor")).is_ok_and(|v| v.trim() == "0x10de"));
+        Self { msi, nvidia }
+    }
+    /// Kết quả dò một lần cho cả tiến trình.
+    pub fn get() -> Self {
+        static HW: std::sync::OnceLock<Hardware> = std::sync::OnceLock::new();
+        *HW.get_or_init(|| {
+            let root = std::env::var_os("QKIT_HW_ROOT").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+            Self::detect_in(&root)
+        })
+    }
+}
+
+#[cfg(test)]
+mod hardware_tests {
+    use super::*;
+
+    #[test]
+    fn detects_msi_and_nvidia_and_absence() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        assert_eq!(Hardware::detect_in(r), Hardware { msi: false, nvidia: false });
+        fs::create_dir_all(r.join("sys/class/dmi/id")).unwrap();
+        fs::write(r.join("sys/class/dmi/id/sys_vendor"), "Micro-Star International Co., Ltd.\n").unwrap();
+        fs::create_dir_all(r.join("sys/bus/pci/devices/0000:01:00.0")).unwrap();
+        fs::write(r.join("sys/bus/pci/devices/0000:01:00.0/vendor"), "0x10de\n").unwrap();
+        assert_eq!(Hardware::detect_in(r), Hardware { msi: true, nvidia: true });
+    }
+}

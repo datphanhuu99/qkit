@@ -73,7 +73,32 @@ shortcut to GNOME Settings.
 
 Run locally with `cargo run` and run the tests with `cargo test --locked`.
 
-## Helper root và nhiều icon (QK-7)
-- Build trong container (cargo máy cũ): `docker build -t qkit-builder -f scripts/Dockerfile.builder scripts` một lần, rồi `scripts/dbuild.sh` (mặc định build release; thêm `test --locked`, `clippy --locked -- -D warnings`).
-- Helper root, cài một lần: `make install-helper` (hoặc `sudo python3 scripts/install-helper.py install`); gỡ: `make uninstall-helper`. Socket `/run/qkit/helper.sock`, chỉ uid trong `/etc/qkit/helper.conf` (SO_PEERCRED), chỉ nhận enum lệnh trong `src/helper_proto.rs`.
-- Icon trên thanh trên: `~/.config/qkit/tray.json` (`thermal`, `power`, `launcher` = true/false), khởi động lại QKit. Chữ cạnh icon dùng `XAyatanaLabel` (ksni feature `ayatana`).
+Building needs a recent Rust toolchain (edition 2024). On older systems use
+the builder container: `docker build -t qkit-builder -f scripts/Dockerfile.builder scripts`
+once, then `scripts/dbuild.sh [cargo args]` (default: release build; also
+`test --locked` and `clippy --locked -- -D warnings`). Build the package with
+`scripts/dbuild.sh deb --locked --output output/`.
+
+## Hardware features and the root helper
+
+Fan profiles, Cooler Boost, the battery charge limit, performance modes, GPU
+switching and the hotspot need root. They are handled by `qkit-helper`, a small
+systemd service (`/usr/libexec/qkit/qkit-helper`) that accepts a fixed list of
+commands on a Unix socket (`/run/qkit/helper.sock`). It checks the caller with
+`SO_PEERCRED`: only root and the user ids listed in `/etc/qkit/helper.conf`
+(`allowed_uid=1000`) may talk to it.
+
+- The `.deb` sets this up for the user who ran `sudo apt install` (or the first
+  regular user), enables the service, and enables the `ec_sys` module only on
+  MSI laptops. To allow another user, add an `allowed_uid=N` line and run
+  `sudo systemctl restart qkit-helper`. `apt purge qkit` removes
+  `/etc/qkit` and `/var/lib/qkit`.
+- From source: `make install-helper` (or `sudo python3 scripts/install-helper.py install`),
+  remove with `make uninstall-helper`.
+- Fan, Cooler Boost and charge-limit controls are specific to MSI laptops.
+  On other machines (and without an NVIDIA GPU) the Fan and Battery pages, the
+  fan tray icon and the GPU section are hidden, and the helper refuses EC
+  commands with "Not supported on this device". Set `QKIT_HW_ROOT` to a fake
+  directory tree to test this detection.
+- Tray icons: edit `~/.config/qkit/tray.json` (`thermal`, `power`, `launcher`
+  = true/false) and restart QKit.

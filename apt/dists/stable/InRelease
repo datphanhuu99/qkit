@@ -1,0 +1,33 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Sat, 26 Dec 2026 10:53:38 +0000
+Label: QKit
+Origin: QKit
+Suite: stable
+MD5Sum:
+ 2eeffbc9546a07ebe5c972f137ee2aac              132 Release
+ f7d6464c070550c02922132ca22bc53a             1020 main/binary-amd64/Packages
+ 69e5565ec979dffcf6173d0bc72a686b              688 main/binary-amd64/Packages.gz
+SHA1:
+ b74c043481524916915b13dba4bae59caba4c786              132 Release
+ b847260366d099f72181015d029c280e07f11c20             1020 main/binary-amd64/Packages
+ ce1fd3947abdf52e7b843f557d3a0efb7c321c72              688 main/binary-amd64/Packages.gz
+SHA256:
+ c7ab91f6457dd85f13d41ad430d884d88928704ea9bd598ea2695ef877f21f26              132 Release
+ 8ed1e393fff5bb50a2211fc141f96b48e72cdb4124b56f538c21daa69d2dfe71             1020 main/binary-amd64/Packages
+ e8397c018877c18e6b70c9da3b4989c4c115fc2ade29c2ffea031280c4d802db              688 main/binary-amd64/Packages.gz
+SHA512:
+ ef62185ffa0bc6957365f2ad3328e1cf9b0b353ab8c71d71e366b8c2bde711ce853e36c09b6b2e34b5a0f2f47149d94f9ab1ea76207379f2e9a46c5028f07069              132 Release
+ 4bd18d8505e1ff668eac4800d716488c9a7292a9b1e30766bb8cdd01a51b5cd3811c4613aed6ddfcf98391f69dca4b358311b018b5ae96b4ba608cfb89d66e6a             1020 main/binary-amd64/Packages
+ 00e4b5efd132f0cf983e4d5a96bae3a337a56b463f07d058012cbd6d09c63fa71812a0133dbd806a0530e55632554f222755661b4f7db1c1028cc8ff0588087f              688 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iI0EARYIADUWIQT1LzPoqpn0shJ0aV+IUZLlTfS/vwUCay+cshccZGF0cGhhbmh1
+dTk5QGdtYWlsLmNvbQAKCRCIUZLlTfS/v+XMAQCkUQbzhDcc/bGy+WKvReP8jZn6
+yKVsq0NqJATm6RdLEgEA55n5+4lJwqfhtWCOiWKGW2Fihz9u3F9q44EvC7pcPAs=
+=c1LL
+-----END PGP SIGNATURE-----

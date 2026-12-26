@@ -1,0 +1,19 @@
+Package: qkit
+Architecture: amd64
+Version: 0.1.0
+Priority: optional
+Section: utils
+Maintainer: tung.thanh <cs.tungthanh@gmail.com>
+Installed-Size: 7255
+Depends: libc6 (>= 2.34), libc6 (>= 2.35), libcairo2 (>= 1.14.0), libgcc-s1 (>= 4.2), libgdk-pixbuf-2.0-0 (>= 2.35.4), libglib2.0-0 (>= 2.53.1), libgtk-4-1 (>= 4.6.0), systemd | systemd-sysv
+Recommends: power-profiles-daemon, gnome-shell-extension-appindicator | gnome-shell-extension-ubuntu-appindicators, mpv, yt-dlp, iw, hostapd, dnsmasq-base, iptables, network-manager
+Suggests: nvidia-prime, ufw
+Filename: pool/main/qkit_0.1.0_amd64.deb
+Size: 1801332
+MD5sum: e5fa827462b5c1050dfc39bf7a4bd8cd
+SHA1: fdc2d2fa790958cf25a8a256802a4a8916328b94
+SHA256: 703a093db3f2e2bb510f9c45034a15a339dc4b6812c01650c3caa30b9c53ad5e
+SHA512: 9cc9f8073df726aea0874cb766cfb0b4729f64abc4d8b74c5758f0c48d877a36750e7338db7bdaa69fd70d2be8913bfb5f21c3bbe9478df1b2b38ca999d1e3c7
+Description: Quick Kit desktop utilities
+ QKit brings everyday desktop tools together in your Linux system tray.
+

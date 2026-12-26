@@ -5,7 +5,23 @@ system tray.
 
 ## Install on Ubuntu 22.04 or newer
 
-If you have a QKit `.deb` package, open it in the Ubuntu software installer.
+Install from the QKit apt repository (updates arrive with `apt upgrade`):
+
+```sh
+sudo install -d -m 755 /etc/apt/keyrings
+curl -fsSL https://datphanhuu99.github.io/qkit/apt/qkit-archive-keyring.gpg | sudo tee /etc/apt/keyrings/qkit.gpg >/dev/null
+sudo tee /etc/apt/sources.list.d/qkit.sources >/dev/null <<'EOT'
+Types: deb
+URIs: https://datphanhuu99.github.io/qkit/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/qkit.gpg
+EOT
+sudo apt update && sudo apt install qkit
+```
+
+Or download the `.deb` from Releases and open it in the Ubuntu software installer.
 
 To install from source for your user account, install Rust with rustup, then
 run these commands from the project folder.

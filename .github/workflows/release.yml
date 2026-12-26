@@ -1,0 +1,72 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  deb:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev pkg-config build-essential
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/cargo-deb
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - run: command -v cargo-deb || cargo install cargo-deb --locked
+      - run: cargo deb --locked --output output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: output/*.deb
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" output/*.deb --title "QKit ${GITHUB_REF_NAME#v}" --generate-notes
+  apt:
+    needs: deb
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: new
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+      - name: Build signed apt repo
+        env:
+          GPG_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          set -eu
+          echo "$GPG_KEY" | gpg --batch --import
+          cd pages
+          mkdir -p apt/pool/main apt/dists/stable/main/binary-amd64
+          cp ../new/*.deb apt/pool/main/
+          cd apt
+          apt-ftparchive packages pool > dists/stable/main/binary-amd64/Packages
+          gzip -9kf dists/stable/main/binary-amd64/Packages
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin=QKit \
+            -o APT::FTPArchive::Release::Label=QKit \
+            -o APT::FTPArchive::Release::Suite=stable \
+            -o APT::FTPArchive::Release::Codename=stable \
+            -o APT::FTPArchive::Release::Architectures=amd64 \
+            -o APT::FTPArchive::Release::Components=main \
+            release dists/stable > dists/stable/Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase '' -u "QKit Archive Signing Key" --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase '' -u "QKit Archive Signing Key" -abs -o dists/stable/Release.gpg dists/stable/Release
+          gpg --export > qkit-archive-keyring.gpg
+          cd ..
+          touch .nojekyll
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A apt .nojekyll
+          git commit -m "apt: ${GITHUB_REF_NAME}" || echo "no change"
+          git push origin HEAD:gh-pages

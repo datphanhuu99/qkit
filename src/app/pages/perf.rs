@@ -2,7 +2,7 @@
 use super::{PageUi, scrolled};
 use crate::{
     app::{
-        Shared, Ui, dispatch,
+        Shared, Ui, actions, dispatch,
         monitor::{gpu_title, power_title},
         widgets::{column, label, page_shell},
     },
@@ -10,10 +10,10 @@ use crate::{
 };
 use gtk::prelude::*;
 use qkit::{
-    helper_proto::{GpuMode, PowerMode},
+    helper_proto::{GpuMode, PowerMode, Request},
     hw::power::describe,
 };
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 /// Thẻ bấm được: tiêu đề + mô tả.
 fn choice(title: &str, text: &str, ui: &Shared, command: Command) -> gtk::Button {
@@ -90,6 +90,21 @@ pub(super) fn build(ui: &Shared) -> PageUi {
     note.set_wrap(true);
     note.set_halign(gtk::Align::Start);
     page.append(&note);
+    let load = gtk::Button::with_label("Bật driver ngay");
+    load.add_css_class("qk-choice");
+    load.set_halign(gtk::Align::Start);
+    load.set_visible(false);
+    let weak = Rc::downgrade(ui);
+    load.connect_clicked(move |_| {
+        if let Some(ui) = weak.upgrade() {
+            actions::helper_call(&ui, Request::GpuLoad, Duration::from_secs(30), |ui, r| {
+                if let Ok(m) = r {
+                    actions::notify(ui, "gpu", "QKit: NVIDIA", m);
+                }
+            });
+        }
+    });
+    page.append(&load);
 
     let update = move |u: &Ui| {
         let ps = u.power.as_ref();
@@ -100,17 +115,33 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         for (b, g) in gpu_buttons.iter().zip(gpus) {
             set_selected(b, chosen == Some(g));
         }
+        let want_nv = ps.is_some_and(|p| p.gpu.or(p.gpu_active).is_some_and(|g| g != GpuMode::Intel));
+        let down = ps.is_some_and(|p| p.nvidia_driver == Some(false) || p.nvidia_smi == Some(false));
+        load.set_visible(want_nv && down);
         note.set_label(&match ps {
             None => "Cần cài helper để đổi chế độ (make install-helper).".to_string(),
-            Some(p) => match (p.gpu, p.gpu_active) {
-                (Some(want), Some(now)) if want != now => format!(
-                    "Đã chọn GPU {} nhưng đang chạy {}: đăng xuất hoặc khởi động lại để áp dụng.",
-                    gpu_title(want),
-                    gpu_title(now)
-                ),
-                (_, Some(now)) => format!("GPU đang chạy: {}. Đổi GPU cần đăng xuất.", gpu_title(now)),
-                _ => "Đổi GPU cần đăng xuất.".to_string(),
-            },
+            Some(p) => {
+                let mut t = match (p.gpu, p.gpu_active) {
+                    (Some(want), Some(now)) if want != now => format!(
+                        "Đã chọn GPU {} nhưng màn hình đang chạy {}: {}.",
+                        gpu_title(want),
+                        gpu_title(now),
+                        if want == GpuMode::Intel { "khởi động lại để tắt hẳn NVIDIA" } else { "đăng xuất để áp dụng" }
+                    ),
+                    (_, Some(now)) => format!("GPU đang chạy: {}.", gpu_title(now)),
+                    _ => String::new(),
+                };
+                match (want_nv, p.nvidia_driver, p.nvidia_smi) {
+                    (true, Some(false), _) | (true, _, Some(false)) => {
+                        t.push_str(" Đã chọn NVIDIA nhưng driver chưa chạy: bấm \"Bật driver ngay\".")
+                    }
+                    (true, Some(true), Some(true)) => {
+                        t.push_str(" Driver NVIDIA đang chạy; dùng `prime-run <lệnh>` để chạy app bằng NVIDIA.")
+                    }
+                    _ => {}
+                }
+                t.trim().to_string()
+            }
         });
     };
     PageUi {

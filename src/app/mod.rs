@@ -334,21 +334,20 @@ pub(crate) fn dispatch(ui: &Shared, command: Command) {
                 return;
             }
             Command::Gpu(mode) => {
-                actions::notify(
-                    ui,
-                    "gpu",
-                    "QKit: đang đổi GPU",
-                    "Ubuntu đang cập nhật initramfs, có thể mất 1–3 phút.",
-                );
-                actions::helper_call(ui, Request::Gpu(mode), Duration::from_secs(660), |ui, r| {
-                    if r.is_ok() {
-                        actions::notify(
-                            ui,
-                            "gpu",
-                            "QKit: đã đổi GPU",
-                            "Đăng xuất hoặc khởi động lại để có hiệu lực.",
-                        );
-                    }
+                // `u` đang mượn mut: gửi thông báo/gọi helper sau khi nhả (tránh panic RefCell).
+                let ui = ui.clone();
+                glib::idle_add_local_once(move || {
+                    actions::notify(
+                        &ui,
+                        "gpu",
+                        "QKit: đang đổi GPU",
+                        "Ubuntu đang cập nhật initramfs rồi nạp driver, có thể mất 1–3 phút.",
+                    );
+                    actions::helper_call(&ui, Request::Gpu(mode), Duration::from_secs(660), |ui, r| {
+                        if let Ok(msg) = r {
+                            actions::notify(ui, "gpu", "QKit: đã đổi GPU", msg);
+                        }
+                    });
                 });
                 return;
             }

@@ -100,6 +100,8 @@ pub enum Request {
     Version,
     PowerMode(PowerMode),
     Gpu(GpuMode),
+    /// Nạp driver NVIDIA ngay (modprobe), không đổi prime-select.
+    GpuLoad,
     PowerStatus,
     /// Đọc EC: nhiệt, RPM, mode, đường cong, ngưỡng pin.
     Sensors,
@@ -135,6 +137,12 @@ pub struct PowerStatus {
     pub gpu: Option<GpuMode>,
     /// Lựa chọn PRIME đang chạy thật.
     pub gpu_active: Option<GpuMode>,
+    /// Module nvidia đã nạp (None: helper cũ không báo).
+    #[serde(default)]
+    pub nvidia_driver: Option<bool>,
+    /// nvidia-smi chạy được.
+    #[serde(default)]
+    pub nvidia_smi: Option<bool>,
 }
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct Client {

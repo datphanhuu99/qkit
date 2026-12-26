@@ -106,8 +106,15 @@ pub fn execute(ctx: &Ctx, request: Request, user: Option<(&str, u32)>) -> Respon
         }
         Request::Gpu(mode) => {
             let (mut r, mut st) = (ctx.runner(), ctx.state());
-            match power::select_gpu(&mut r, &mut st, mode).and_then(|()| ctx.save(&st)) {
-                Ok(()) => done(&r, "Đã chọn GPU. Đăng xuất hoặc khởi động lại để có hiệu lực."),
+            match power::select_gpu(&mut r, &mut st, mode).and_then(|m| ctx.save(&st).map(|()| m)) {
+                Ok(msg) => done(&r, &msg),
+                Err(e) => fail(e),
+            }
+        }
+        Request::GpuLoad => {
+            let mut r = ctx.runner();
+            match power::load_nvidia(&mut r) {
+                Ok(()) => done(&r, "Đã bật driver NVIDIA."),
                 Err(e) => fail(e),
             }
         }

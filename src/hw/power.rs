@@ -202,8 +202,38 @@ pub fn apply_mode(
     Ok(())
 }
 
-/// Chọn GPU qua `prime-select` (cần đăng xuất/khởi động lại mới có hiệu lực).
-pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<(), String> {
+/// Driver NVIDIA đã nạp (module `nvidia` trong /proc/modules).
+pub fn nvidia_loaded(r: &Runner) -> bool {
+    r.read("/proc/modules")
+        .is_some_and(|m| m.lines().any(|l| l.starts_with("nvidia ")))
+}
+
+/// `nvidia-smi` trả lời được (driver chạy thật).
+pub fn nvidia_smi_ok(r: &Runner) -> bool {
+    r.which("nvidia-smi") && r.query(&["nvidia-smi", "-L"], "GPU 0").is_ok_and(|o| o.contains("GPU"))
+}
+
+/// Nạp driver NVIDIA không cần reboot, chờ /dev/nvidia0 + nvidia-smi (tối đa ~10s).
+pub fn load_nvidia(r: &mut Runner) -> Result<(), String> {
+    r.run(&["modprobe", "nvidia_drm"], true)?;
+    // nvidia_uvm chỉ cần cho CUDA: lỗi thì chỉ cảnh báo.
+    if let Err(e) = r.run(&["modprobe", "nvidia_uvm"], true) {
+        r.warn(format!("nvidia_uvm: {e}"));
+    }
+    if r.dry_run {
+        return Ok(());
+    }
+    for _ in 0..20 {
+        if r.exists("/dev/nvidia0") && nvidia_smi_ok(r) {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Err("đã nạp module nhưng NVIDIA chưa sẵn sàng sau 10 giây (xem dmesg)".into())
+}
+
+/// Chọn GPU qua `prime-select`; chọn NVIDIA/On-demand thì nạp driver ngay. Trả thông báo cho người dùng.
+pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<String, String> {
     if !r.which("prime-select") {
         return Err("thiếu prime-select (cài nvidia-prime)".into());
     }
@@ -213,7 +243,20 @@ pub fn select_gpu(r: &mut Runner, state: &mut State, mode: GpuMode) -> Result<()
         std::time::Duration::from_secs(600),
     )?;
     state.gpu = Some(mode);
-    Ok(())
+    if mode == GpuMode::Intel {
+        return Ok("Đã chọn Intel. Khởi động lại để tắt hẳn NVIDIA.".into());
+    }
+    load_nvidia(r)?;
+    if mode == GpuMode::Nvidia {
+        if r.which("gpu-manager")
+            && let Err(e) = r.run(&["gpu-manager"], false)
+        {
+            r.warn(format!("gpu-manager: {e}"));
+        }
+        Ok("Đã bật driver NVIDIA. Đăng xuất rồi đăng nhập lại để màn hình chạy NVIDIA.".into())
+    } else {
+        Ok("Đã bật driver NVIDIA, dùng ngay với prime-run (không cần khởi động lại).".into())
+    }
 }
 
 pub fn status(r: &Runner, state: &State) -> PowerStatus {
@@ -228,6 +271,8 @@ pub fn status(r: &Runner, state: &State) -> PowerStatus {
         mode: state.power_mode,
         gpu: state.gpu,
         gpu_active: active,
+        nvidia_driver: Some(nvidia_loaded(r)),
+        nvidia_smi: Some(nvidia_smi_ok(r)),
     }
 }
 
@@ -310,6 +355,7 @@ mod tests {
         if r.which("prime-select") {
             select_gpu(&mut r, &mut st, GpuMode::Nvidia).unwrap();
             assert!(r.log[0].contains("prime-select nvidia"));
+            assert!(r.log.iter().any(|l| l == "modprobe nvidia_drm"));
             assert_eq!(st.gpu, Some(GpuMode::Nvidia));
         } else {
             assert!(select_gpu(&mut r, &mut st, GpuMode::Nvidia).is_err());

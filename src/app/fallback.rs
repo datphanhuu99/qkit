@@ -3,7 +3,7 @@ use qkit::tr;
 use super::{
     Shared, dispatch,
     pages::{self, Update},
-    widgets::{column, label},
+    widgets::{column, label, release_focus_on_outside_click},
 };
 use crate::{
     pomodoro,
@@ -91,7 +91,7 @@ impl Fallback {
         root.append(&side);
         root.append(&content);
         window.set_child(Some(&root));
-        release_focus_on_outside_click(&window, &root);
+        release_focus_on_outside_click(&window);
 
         let weak = Rc::downgrade(ui);
         quit.connect_clicked(move |_| {
@@ -140,45 +140,4 @@ impl Fallback {
 
 fn page_index(page: Page) -> i32 {
     Page::ALL.iter().position(|p| *p == page).unwrap_or(0) as i32
-}
-
-/// Bấm ra ngoài ô nhập hoặc nhấn Esc thì bỏ focus (ô nhập không "giữ" focus mãi).
-fn release_focus_on_outside_click(window: &gtk::ApplicationWindow, root: &gtk::Box) {
-    let click = gtk::GestureClick::new();
-    click.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let win = window.clone();
-    let rootw = root.clone();
-    click.connect_pressed(move |_, _, x, y| {
-        let Some(focus) = gtk::prelude::GtkWindowExt::focus(&win) else {
-            return;
-        };
-        if !focus.is::<gtk::Text>() && !focus.is::<gtk::TextView>() {
-            return;
-        }
-        let inside = rootw
-            .pick(x, y, gtk::PickFlags::DEFAULT)
-            .is_some_and(|w| w == focus || w.is_ancestor(&focus));
-        // Ô nhập nằm trong widget cha (Entry/SpinButton): coi cả cha là "bên trong".
-        let in_parent = rootw
-            .pick(x, y, gtk::PickFlags::DEFAULT)
-            .is_some_and(|w| {
-                focus.ancestor(gtk::Editable::static_type()).is_some_and(|e| w == e || w.is_ancestor(&e))
-            });
-        if !inside && !in_parent {
-            gtk::prelude::GtkWindowExt::set_focus(&win, gtk::Widget::NONE);
-        }
-    });
-    root.add_controller(click);
-    let keys = gtk::EventControllerKey::new();
-    let win = window.clone();
-    keys.connect_key_pressed(move |_, key, _, _| {
-        let editing = gtk::prelude::GtkWindowExt::focus(&win)
-            .is_some_and(|f| f.is::<gtk::Text>() || f.is::<gtk::TextView>());
-        if editing && key == gtk::gdk::Key::Escape {
-            gtk::prelude::GtkWindowExt::set_focus(&win, gtk::Widget::NONE);
-            return glib::Propagation::Stop;
-        }
-        glib::Propagation::Proceed
-    });
-    window.add_controller(keys);
 }

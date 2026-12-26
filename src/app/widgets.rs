@@ -1,4 +1,4 @@
-use gtk::prelude::*;
+use gtk::{glib, prelude::*};
 
 pub(crate) fn label(text: &str, class: &str) -> gtk::Label {
     let w = gtk::Label::new(Some(text));
@@ -66,4 +66,59 @@ pub(crate) fn page_shell(title: &str, subtitle: &str) -> gtk::Box {
         first.set_halign(gtk::Align::Start);
     }
     page
+}
+
+fn is_editing(window: &impl IsA<gtk::Window>) -> Option<gtk::Widget> {
+    let focus = GtkWindowExt::focus(window)?;
+    (focus.is::<gtk::Text>() || focus.is::<gtk::TextView>()).then_some(focus)
+}
+
+/// Gắn vào mọi cửa sổ có ô nhập: bấm bất kỳ đâu ngoài ô (nền, nút, thanh tiêu đề, thanh bên) hoặc Esc/Enter
+/// thì chốt giá trị và bỏ focus ngay (ô nhập không "giữ" focus mãi). Chạy ở pha capture trên chính cửa sổ.
+pub(crate) fn release_focus_on_outside_click(window: &impl IsA<gtk::Window>) {
+    let win: gtk::Window = window.clone().upcast();
+    let click = gtk::GestureClick::new();
+    click.set_button(0);
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let w = win.clone();
+    click.connect_pressed(move |_, _, x, y| {
+        let Some(focus) = is_editing(&w) else {
+            return;
+        };
+        // Ô nhập (Text) nằm trong Entry/SpinButton: bấm vào cả widget cha cũng là "bên trong".
+        let editable = focus.parent().filter(|p| p.is::<gtk::Editable>()).unwrap_or_else(|| focus.clone());
+        let inside = w
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_some_and(|p| p == editable || p.is_ancestor(&editable));
+        if !inside {
+            GtkWindowExt::set_focus(&w, gtk::Widget::NONE);
+        }
+    });
+    win.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let w = win.clone();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        use gtk::gdk::Key;
+        let Some(focus) = is_editing(&w) else {
+            return glib::Propagation::Proceed;
+        };
+        match key {
+            Key::Escape => {
+                GtkWindowExt::set_focus(&w, gtk::Widget::NONE);
+                glib::Propagation::Stop
+            }
+            // Enter: để ô tự chốt (activate) rồi mới bỏ focus; TextView xuống dòng nên bỏ qua.
+            Key::Return | Key::KP_Enter if focus.is::<gtk::Text>() => {
+                let w = w.clone();
+                glib::idle_add_local_full(glib::Priority::HIGH, move || {
+                    GtkWindowExt::set_focus(&w, gtk::Widget::NONE);
+                    glib::ControlFlow::Break
+                });
+                glib::Propagation::Proceed
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    win.add_controller(keys);
 }

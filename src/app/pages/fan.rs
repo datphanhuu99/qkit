@@ -229,6 +229,7 @@ fn ask_name(parent: &gtk::Window, title: &str, initial: &str, ok: impl Fn(String
     row.append(&go);
     body.append(&row);
     w.set_child(Some(&body));
+    crate::app::widgets::release_focus_on_outside_click(&w);
     let ok = Rc::new(ok);
     let submit = {
         let (w, entry) = (w.clone(), entry.clone());

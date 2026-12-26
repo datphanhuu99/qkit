@@ -5,7 +5,7 @@ pub(crate) use config::{APP_ID, load, load_language, save, save_language};
 use crate::{
     app::{
         Shared,
-        widgets::{column, label},
+        widgets::{column, label, release_focus_on_outside_click},
     },
     screenshot,
 };
@@ -93,6 +93,7 @@ pub(crate) fn open(ui: &Shared) {
     buttons.append(&save);
     content.append(&buttons);
     w.set_child(Some(&content));
+    release_focus_on_outside_click(&w);
     let window = w.downgrade();
     cancel.connect_clicked(move |_| {
         if let Some(w) = window.upgrade() {

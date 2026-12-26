@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="QKit">
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="#171b26"/>
+  <path fill="#a8b8ff" d="M41.5 21Q50 26 59 26V38Q59 53 41.5 61Q24 53 24 38V26Q33 26 41.5 21Z"/>
+  <g transform="translate(87 40) rotate(-45)">
+    <path fill="#eef1f7" d="M0-27 4.5-21V14H-4.5V-21Z"/>
+    <path fill="#a8b8ff" d="M-10 11H10V16H3.5V27H-3.5V16H-10Z"/>
+  </g>
+  <g transform="translate(87 40) rotate(45)">
+    <path fill="#171b26" d="M-7-7H7V7H-7Z"/>
+    <path fill="#eef1f7" d="M0-27 4.5-21V14H-4.5V-21Z"/>
+    <path fill="#a8b8ff" d="M-10 11H10V16H3.5V27H-3.5V16H-10Z"/>
+  </g>
+  <g transform="translate(43 82) rotate(45)">
+    <rect x="-4.5" y="4" width="9" height="27" rx="2" fill="#a8b8ff"/>
+    <rect x="-15" y="-9" width="30" height="18" rx="3" fill="#eef1f7"/>
+  </g>
+  <path fill="#eef1f7" d="M87 65Q90 65 91 70Q94 82 105 84Q112 87 105 90Q94 92 91 104Q87 114 83 104Q80 92 69 90Q62 87 69 84Q80 82 83 70Q84 65 87 65Z"/>
+</svg>

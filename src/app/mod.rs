@@ -1,0 +1,307 @@
+mod fallback;
+mod startup;
+pub(crate) mod widgets;
+
+use crate::{pomodoro, screenshot, settings, tray};
+use fallback::Fallback;
+use gtk::{gio, glib, prelude::*};
+use qkit::{Phase, Settings, State, Timer};
+pub(crate) use startup::build;
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use tray::Command;
+
+pub(crate) type Shared = Rc<RefCell<Ui>>;
+pub(crate) struct Ui {
+    pub(crate) app: gtk::Application,
+    fallback: Option<Fallback>,
+    tick_source: Option<glib::SourceId>,
+    pub(crate) timer: Timer,
+    tray: Option<ksni::blocking::Handle<tray::Tray>>,
+    tray_view: Option<tray::View>,
+    reset_pending: bool,
+    menu_message: String,
+    capturing: bool,
+    pub(crate) overlays: Vec<(gtk::Window, gtk::Label, gtk::DrawingArea)>,
+    pub(crate) overlay_dismissed: bool,
+    pub(crate) settings_window: Option<gtk::Window>,
+}
+
+impl Ui {
+    pub(crate) fn fallback_window(&self) -> Option<&gtk::ApplicationWindow> {
+        self.fallback.as_ref().map(|f| &f.window)
+    }
+
+    pub(crate) fn present_fallback(&self) {
+        if !self.capturing
+            && let Some(window) = self.fallback_window()
+        {
+            window.present();
+        }
+    }
+
+    pub(crate) fn set_status(&self, message: &str) {
+        if let Some(fallback) = &self.fallback {
+            fallback.status.set_label(message);
+        }
+    }
+
+    fn cancel_tick(&mut self) {
+        if let Some(source) = self.tick_source.take() {
+            source.remove();
+        }
+    }
+
+    fn render(&mut self, now: Instant) {
+        let display = self.timer.display(now);
+        let state = match self.timer.state {
+            State::Ready => "Ready",
+            State::Running => "Running",
+            State::Paused => "Paused",
+        };
+        if let Some(fallback) = &self.fallback {
+            if fallback.window.is_visible() {
+                fallback.panel.refresh(&self.timer, now, &display, state);
+                fallback
+                    .window
+                    .set_title(Some(&format!("{display} — QKit")));
+            }
+        } else if let Some(tray) = &self.tray {
+            let view = tray::View {
+                title: format!("{} · {display} · {state}", self.timer.phase.label()),
+                primary: self.timer.primary_label().into(),
+                on_break: self.timer.phase != Phase::Focus,
+                completed: self.timer.completed,
+                settings: self.timer.settings.clone(),
+                reset_pending: self.reset_pending,
+                message: self.menu_message.clone(),
+            };
+            if self.tray_view.as_ref() != Some(&view) {
+                tray.update(|t| t.view = view.clone());
+                self.tray_view = Some(view);
+            }
+        }
+        if self.timer.phase == Phase::Focus || !self.timer.settings.break_overlay {
+            self.close_overlays();
+        } else {
+            for (_, time, ring) in &self.overlays {
+                time.set_label(display.strip_prefix('0').unwrap_or(&display));
+                ring.queue_draw();
+            }
+        }
+    }
+
+    fn save_menu_settings(&mut self, settings: Settings) {
+        match settings::save(&settings) {
+            Ok(()) => {
+                self.timer
+                    .apply_settings(settings)
+                    .expect("validated settings");
+                self.menu_message.clear();
+            }
+            Err(error) => {
+                self.set_status(&error);
+                self.menu_message = error;
+            }
+        }
+    }
+    pub(crate) fn close_overlays(&mut self) {
+        for (window, _, _) in self.overlays.drain(..) {
+            window.destroy();
+        }
+    }
+    fn completed(&mut self, phase: Phase) {
+        self.overlay_dismissed = false;
+        let n = gio::Notification::new(&format!("{} complete", phase.label()));
+        n.set_body(Some(&format!("{} is starting.", self.timer.phase.label())));
+        n.set_default_action("app.show");
+        self.app.send_notification(Some("session-complete"), &n);
+    }
+}
+
+// The display rounds up to whole seconds. Align each wakeup with the next
+// change, including after a fractional pause or a delayed main-loop callback.
+fn next_tick(timer: &Timer, now: Instant) -> Option<Duration> {
+    if timer.state != State::Running {
+        return None;
+    }
+    let remaining = timer.remaining(now);
+    let nanos = remaining.subsec_nanos();
+    let millis = if nanos == 0 && !remaining.is_zero() {
+        1000
+    } else {
+        nanos.div_ceil(1_000_000)
+    };
+    Some(Duration::from_millis(millis.into()))
+}
+
+pub(crate) fn refresh(ui: &Shared) {
+    {
+        let mut u = ui.borrow_mut();
+        u.cancel_tick();
+        let now = Instant::now();
+        if let Some(phase) = u.timer.tick(now) {
+            u.completed(phase);
+        }
+        if let Some(delay) = next_tick(&u.timer, now) {
+            let weak = Rc::downgrade(ui);
+            u.tick_source = Some(glib::timeout_add_local_once(delay, move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.borrow_mut().tick_source = None;
+                    refresh(&ui);
+                }
+            }));
+        }
+        u.render(now);
+    }
+    pomodoro::sync_overlays(ui);
+}
+
+pub(crate) fn dispatch(ui: &Shared, command: Command) {
+    if matches!(command, Command::Reset) && ui.borrow().fallback.is_some() {
+        pomodoro::reset_dialog(ui);
+        return;
+    }
+    {
+        let mut u = ui.borrow_mut();
+        let now = Instant::now();
+        let before = u.timer.phase;
+        let done = match command {
+            Command::Show => {
+                u.present_fallback();
+                None
+            }
+            Command::Shortcut => {
+                screenshot::open_shortcut(&u.app, None);
+                return;
+            }
+            Command::Screenshot => {
+                if !u.capturing {
+                    u.capturing = true;
+                    if let Some(window) = u.fallback_window() {
+                        window.hide();
+                    }
+                    let ui = ui.clone();
+                    screenshot::start(u.app.clone(), move || {
+                        ui.borrow_mut().capturing = false;
+                        ui.borrow().present_fallback();
+                        refresh(&ui);
+                    });
+                }
+                return;
+            }
+            Command::Quit => {
+                u.close_overlays();
+                u.app.quit();
+                return;
+            }
+            Command::Toggle => u.timer.toggle(now),
+            Command::Snooze => u.timer.snooze_break(now),
+            Command::Break => {
+                if u.timer.phase == Phase::Focus {
+                    u.timer.break_now(now)
+                } else {
+                    u.timer.skip_break(now)
+                }
+            }
+            Command::TrayOffline => {
+                if u.fallback.is_none() {
+                    u.fallback = Some(Fallback::new(
+                        &u.app,
+                        ui,
+                        "The system tray disconnected. Keep this window open to control your timer.",
+                    ));
+                }
+                u.present_fallback();
+                None
+            }
+            Command::TrayOnline => {
+                if let Some(fallback) = u.fallback.take() {
+                    fallback.window.destroy();
+                }
+                None
+            }
+            Command::Reset => {
+                u.reset_pending = true;
+                None
+            }
+            Command::CancelReset => {
+                u.reset_pending = false;
+                None
+            }
+            Command::ConfirmReset => {
+                if u.reset_pending {
+                    pomodoro::restart_cycle(&mut u.timer, now);
+                    u.reset_pending = false;
+                    u.overlay_dismissed = false;
+                }
+                None
+            }
+            Command::Set(field, value) => {
+                let mut settings = u.timer.settings.clone();
+                match field {
+                    tray::DurationField::Focus => settings.focus_minutes = value,
+                    tray::DurationField::ShortBreak => settings.short_break_minutes = value,
+                    tray::DurationField::LongBreak => settings.long_break_minutes = value,
+                    tray::DurationField::Sessions => settings.sessions = value,
+                }
+                u.save_menu_settings(settings);
+                None
+            }
+            Command::ToggleFlag(flag) => {
+                let mut settings = u.timer.settings.clone();
+                match flag {
+                    tray::Flag::Overlay => settings.break_overlay = !settings.break_overlay,
+                    tray::Flag::Login => settings.launch_on_login = !settings.launch_on_login,
+                }
+                u.save_menu_settings(settings);
+                None
+            }
+        };
+        if before != u.timer.phase {
+            u.overlay_dismissed = false;
+            u.close_overlays();
+        }
+        if let Some(phase) = done {
+            u.completed(phase);
+        }
+    }
+    refresh(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn countdown_wakes_on_display_boundaries_without_drift() {
+        let mut timer = Timer::new(Settings::default()).unwrap();
+        let start = Instant::now();
+        timer.toggle(start);
+        assert_eq!(next_tick(&timer, start), Some(Duration::from_secs(1)));
+        // A late callback must not shift all subsequent display updates.
+        let late = start + Duration::from_millis(2_350);
+        assert_eq!(next_tick(&timer, late), Some(Duration::from_millis(650)));
+        let expiry = start + Duration::from_secs(25 * 60);
+        let last = expiry - Duration::from_micros(50);
+        assert_eq!(next_tick(&timer, last), Some(Duration::from_millis(1)));
+        assert_eq!(timer.tick(expiry), Some(Phase::Focus));
+        assert_eq!(next_tick(&timer, expiry), Some(Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn inactive_timer_sleeps_and_resume_preserves_fractional_time() {
+        let mut timer = Timer::new(Settings::default()).unwrap();
+        let start = Instant::now();
+        assert_eq!(next_tick(&timer, start), None);
+        timer.toggle(start);
+        timer.toggle(start + Duration::from_millis(250));
+        let later = start + Duration::from_secs(90);
+        assert_eq!(next_tick(&timer, later), None);
+        timer.toggle(later);
+        assert_eq!(next_tick(&timer, later), Some(Duration::from_millis(750)));
+    }
+}

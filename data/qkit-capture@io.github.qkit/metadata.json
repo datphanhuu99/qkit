@@ -1,0 +1,7 @@
+{
+    "uuid": "qkit-capture@io.github.qkit",
+    "name": "QKit Menu Capture",
+    "description": "Allow the QKit screenshot shortcut while a GNOME Shell menu is open.",
+    "shell-version": ["45", "46"],
+    "settings-schema": "org.gnome.shell.extensions.qkit-capture"
+}

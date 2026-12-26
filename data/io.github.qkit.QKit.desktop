@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=QKit
+Comment=Pomodoro timer and screenshot tools
+Exec=/usr/bin/qkit
+Icon=io.github.qkit.QKit
+Terminal=false
+Categories=Utility;GTK;
+StartupNotify=true
+Actions=Screenshot;
+
+[Desktop Action Screenshot]
+Name=Take screenshot
+Exec=/usr/bin/qkit --screenshot

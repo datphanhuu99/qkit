@@ -1,0 +1,127 @@
+use super::{Ui, dispatch, fallback::Fallback, refresh};
+use crate::{
+    pomodoro, settings,
+    tray::{self, Command},
+};
+use futures_channel::mpsc;
+use futures_util::StreamExt;
+use gtk::{gio, glib, prelude::*};
+use qkit::Settings;
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    rc::Rc,
+};
+
+fn load_style() {
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data(concat!(
+        include_str!("style.css"),
+        include_str!("../pomodoro/style.css"),
+        include_str!("../screenshot/style.css"),
+    ));
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+pub(crate) fn build(app: &gtk::Application) {
+    let style = OnceCell::new();
+    app.connect_window_added(move |_, _| {
+        style.get_or_init(load_style);
+    });
+    // Large image and rendering buffers can stay in glibc's free lists after
+    // closing the last window. Wait for GTK to finish releasing the widgets.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    app.connect_window_removed(|app, _| {
+        if app.windows().is_empty() {
+            glib::idle_add_local_once(|| {
+                // SAFETY: malloc_trim is thread-safe and takes only a padding size.
+                unsafe { libc::malloc_trim(0) };
+            });
+        }
+    });
+    let (settings, load_error) = match settings::load() {
+        Ok(s) => (s, None),
+        Err(e) => (Settings::default(), Some(e)),
+    };
+    let (sender, mut receiver) = mpsc::unbounded();
+    let (tray, tray_error) = match tray::spawn(sender) {
+        Ok(t) => (Some(t), None),
+        Err(e) => (
+            None,
+            Some(format!(
+                "Tray unavailable: {e}. Keep this window open. GNOME needs the AppIndicator extension."
+            )),
+        ),
+    };
+    let ui = Rc::new(RefCell::new(Ui {
+        app: app.clone(),
+        fallback: None,
+        tick_source: None,
+        timer: pomodoro::focus_timer(settings),
+        capturing: false,
+        tray,
+        tray_view: None,
+        reset_pending: false,
+        menu_message: load_error.clone().unwrap_or_default(),
+        overlays: vec![],
+        overlay_dismissed: false,
+        settings_window: None,
+    }));
+    if let Some(error) = tray_error {
+        let fallback = Fallback::new(app, &ui, load_error.as_deref().unwrap_or(&error));
+        fallback.window.present();
+        ui.borrow_mut().fallback = Some(fallback);
+    }
+    let capture = gio::SimpleAction::new("screenshot", None);
+    let weak = Rc::downgrade(&ui);
+    capture.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            dispatch(&ui, Command::Screenshot);
+        }
+    });
+    app.add_action(&capture);
+    let action = gio::SimpleAction::new("show", None);
+    let weak = Rc::downgrade(&ui);
+    action.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            dispatch(&ui, Command::Show);
+        }
+    });
+    app.add_action(&action);
+    let weak = Rc::downgrade(&ui);
+    app.connect_activate(move |_| {
+        if let Some(ui) = weak.upgrade() {
+            ui.borrow().present_fallback();
+        }
+    });
+
+    let weak = Rc::downgrade(&ui);
+    glib::spawn_future_local(async move {
+        while let Some(command) = receiver.next().await {
+            let Some(ui) = weak.upgrade() else { break };
+            dispatch(&ui, command);
+            if matches!(command, Command::Quit) {
+                break;
+            }
+        }
+    });
+    refresh(&ui);
+
+    // Keep the app alive even with no windows, no tray host, or a paused timer.
+    let lifetime = Cell::new(Some((ui, app.hold())));
+    app.connect_shutdown(move |_| {
+        if let Some((ui, _hold)) = lifetime.take() {
+            let mut u = ui.borrow_mut();
+            u.cancel_tick();
+            u.close_overlays();
+            if let Some(t) = u.tray.take() {
+                t.shutdown();
+            }
+        }
+    });
+}

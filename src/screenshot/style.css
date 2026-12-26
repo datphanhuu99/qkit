@@ -1,0 +1,21 @@
+.app-content.capture-editor { padding: 0; }
+
+.capture-tools button {
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: 9px;
+}
+.capture-tools button:disabled { opacity: 0.45; }
+.capture-tools button:focus-visible { outline: 2px solid #eef1f7; outline-offset: 1px; }
+.capture-tools separator { background: #414c65; margin: 6px 4px; }
+.capture-tools colorbutton button { min-width: 22px; min-height: 22px; padding: 8px; }
+.capture-tools colorswatch, .capture-tools colorswatch overlay { border-radius: 6px; }
+.capture-tools button:checked { background-color: #a8b8ff; color: #151b35; }
+.capture-tools .tool-shortcut {
+    font-size: 10px;
+    font-weight: 500;
+    margin: 0 4px 2px 0;
+    opacity: 0.76;
+}
+.capture-tools button:checked .tool-shortcut { opacity: 1; }

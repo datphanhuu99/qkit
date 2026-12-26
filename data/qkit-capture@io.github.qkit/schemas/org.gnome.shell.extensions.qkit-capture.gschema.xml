@@ -1,0 +1,8 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.qkit-capture" path="/org/gnome/shell/extensions/qkit-capture/">
+    <key name="qkit-screenshot" type="as">
+      <default>[]</default>
+      <summary>QKit screenshot shortcut</summary>
+    </key>
+  </schema>
+</schemalist>

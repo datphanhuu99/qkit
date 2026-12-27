@@ -183,6 +183,14 @@ pub(super) fn build(ui: &Shared) -> PageUi {
         });
         let pw = form.password.clone();
         form.open.connect_toggled(move |b| pw.set_sensitive(!b.is_active()));
+        // Đổi băng tần: kênh cũ ngoài dải của băng mới thì đặt kênh mặc định, tránh lưu bị từ chối.
+        let ch = form.channel.clone();
+        form.band.connect_selected_notify(move |d| {
+            let (lo, hi, def) = if d.selected() == 1 { (36., 196., 149.) } else { (1., 14., 6.) };
+            if !(lo..=hi).contains(&ch.value()) {
+                ch.set_value(def);
+            }
+        });
     }
     for (i, (text, w)) in [
         (tr!("Profile name"), form.name.clone().upcast::<gtk::Widget>()),

@@ -9,4 +9,5 @@ pub mod hotspot_store;
 pub mod hw;
 pub mod i18n;
 pub mod music;
+pub mod status;
 pub mod sys;

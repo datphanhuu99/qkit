@@ -85,6 +85,18 @@ You can set or change it in **Settings → Screenshot shortcut…**. Open a menu
 and press the shortcut to capture it. Disabling the extension returns the
 shortcut to GNOME Settings.
 
+## status.json
+
+While running, QKit writes `$XDG_RUNTIME_DIR/qkit/status.json` (fallback
+`/run/user/<uid>/qkit/status.json`, mode 0644, atomic rename) every ~2 s so
+a normal user (for example over SSH) can read it. Missing values are `null`:
+
+```json
+{"v":1,"ts":1767225600,"cpu_temp":55,"gpu_temp":48,"cpu_rpm":2400,"gpu_rpm":2100,"power_mode":"balanced","battery":80,"cooler":false}
+```
+
+`power_mode` is `eco`, `balanced` or `performance`. No network port is opened.
+
 ## Development
 
 Run locally with `cargo run` and run the tests with `cargo test --locked`.

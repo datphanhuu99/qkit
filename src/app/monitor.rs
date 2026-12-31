@@ -381,7 +381,19 @@ pub(crate) fn tick(ui: &Shared) {
             u.boosted = false;
         }
         let hot = (edge == Edge::Raised).then_some(u.sample.temp.unwrap_or(0));
-        if open && !u.ec_pending {
+        {
+            let ec = u.ec.as_ref().and_then(|r| r.as_ref().ok());
+            let st = qkit::status::Status::new(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs()),
+                ec,
+                u.power.as_ref().and_then(|p| p.mode),
+                u.sample.battery,
+            );
+            let _ = qkit::status::write(&qkit::status::default_path(), &st);
+        }
+        if !u.ec_pending && (open || u.helper.is_some()) {
             u.ec_pending = true;
             drop(u);
             fetch_ec(ui);
